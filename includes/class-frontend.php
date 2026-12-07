@@ -86,10 +86,11 @@ gtag('consent', 'default', {ad_storage:'denied', ad_user_data:'denied', ad_perso
 
 		$settings = Lets_Cookies_Settings::get();
 		$css      = sprintf(
-			':root{--lets-ck-primary:%1$s;--lets-ck-text:%2$s;--lets-ck-bg:%3$s;}',
+			':root{--lets-ck-primary:%1$s;--lets-ck-text:%2$s;--lets-ck-bg:%3$s;--lets-ck-on-primary:%4$s;}',
 			$settings['color_primary'],
 			$settings['color_text'],
-			$settings['color_background']
+			$settings['color_background'],
+			$settings['color_button_text']
 		);
 		wp_add_inline_style( 'lets-cookies', $css );
 

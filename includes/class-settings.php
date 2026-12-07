@@ -34,6 +34,7 @@ class Lets_Cookies_Settings {
 			'color_primary'      => '#55693c',
 			'color_text'         => '#1f1f1f',
 			'color_background'   => '#ffffff',
+			'color_button_text'  => '#ffffff',
 			'integrations'       => array(
 				'ga4'      => '',
 				'clarity'  => '',
@@ -124,7 +125,7 @@ class Lets_Cookies_Settings {
 		$out['click_to_load']  = empty( $input['click_to_load'] ) ? 0 : 1;
 		$out['position']       = ( isset( $input['position'] ) && in_array( $input['position'], array( 'bottom-right', 'bottom-left', 'bottom-bar' ), true ) ) ? $input['position'] : 'bottom-right';
 
-		foreach ( array( 'color_primary', 'color_text', 'color_background' ) as $key ) {
+		foreach ( array( 'color_primary', 'color_text', 'color_background', 'color_button_text' ) as $key ) {
 			$color       = isset( $input[ $key ] ) ? sanitize_hex_color( $input[ $key ] ) : '';
 			$out[ $key ] = $color ? $color : $defaults[ $key ];
 		}
@@ -156,5 +157,30 @@ class Lets_Cookies_Settings {
 		}
 
 		return $out;
+	}
+
+	/**
+	 * Contraste entre duas cores (WCAG), de 1 a 21.
+	 *
+	 * @param string $a Cor em hexadecimal.
+	 * @param string $b Cor em hexadecimal.
+	 * @return float
+	 */
+	public static function contrast( $a, $b ) {
+		$lum = function ( $hex ) {
+			$hex = ltrim( (string) $hex, '#' );
+			if ( 3 === strlen( $hex ) ) {
+				$hex = $hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2];
+			}
+			$out = array();
+			foreach ( array( 0, 2, 4 ) as $p ) {
+				$c     = hexdec( substr( $hex, $p, 2 ) ) / 255;
+				$out[] = $c <= 0.03928 ? $c / 12.92 : pow( ( $c + 0.055 ) / 1.055, 2.4 );
+			}
+			return 0.2126 * $out[0] + 0.7152 * $out[1] + 0.0722 * $out[2];
+		};
+		$l1 = $lum( $a );
+		$l2 = $lum( $b );
+		return ( max( $l1, $l2 ) + 0.05 ) / ( min( $l1, $l2 ) + 0.05 );
 	}
 }

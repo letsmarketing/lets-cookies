@@ -93,6 +93,11 @@ ok($san['enabled_categories']===array('analytics'), 'categoria inexistente desca
 ok($san['integrations']['ga4']==='G-ABC1234', 'ID do GA normalizado');
 ok($san['integrations']['clarity']==='', 'ID malicioso do Clarity descartado');
 ok($san['color_primary']==='#55693c', 'cor inválida volta ao padrão');
+$san2 = Lets_Cookies_Settings::sanitize(array('color_button_text'=>'#1f1f1f'));
+ok($san2['color_button_text']==='#1f1f1f', 'cor do texto dos botões é salva');
+ok($san['color_button_text']==='#ffffff', 'sem cor do texto dos botões, fica branco');
+ok(abs(Lets_Cookies_Settings::contrast('#ffffff','#000000')-21)<0.01, 'contraste branco x preto = 21:1');
+ok(Lets_Cookies_Settings::contrast('#ffcc05','#ffffff')<4.5 && Lets_Cookies_Settings::contrast('#ffcc05','#1f1f1f')>=4.5, 'amarelo do BVZ: branco reprova, texto escuro passa');
 ok($san['policy_version']===1, 'versão mínima 1');
 
 echo "Campos do tema (ACF)\n";

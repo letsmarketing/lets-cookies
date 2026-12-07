@@ -144,10 +144,15 @@ class Lets_Cookies_Admin {
 						<td><label><input type="checkbox" name="<?php echo esc_attr( self::field_name( 'click_to_load' ) ); ?>" value="1" <?php checked( $s['click_to_load'], 1 ); ?>> Carregar vídeos, mapas e podcasts só quando o visitante clicar</label>
 						<p class="description">Mesmo depois do consentimento, cada conteúdo espera o clique do visitante. Se desligar, os conteúdos carregam sozinhos para quem já autorizou a categoria.</p></td>
 					</tr>
-					<?php foreach ( array( 'color_primary' => 'Cor principal', 'color_text' => 'Cor do texto', 'color_background' => 'Cor de fundo' ) as $key => $label ) : ?>
+					<?php foreach ( array( 'color_primary' => 'Cor principal', 'color_button_text' => 'Cor do texto dos botões', 'color_text' => 'Cor do texto', 'color_background' => 'Cor de fundo' ) as $key => $label ) : ?>
 					<tr>
 						<th scope="row"><label for="lc-<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $label ); ?></label></th>
-						<td><input id="lc-<?php echo esc_attr( $key ); ?>" type="color" name="<?php echo esc_attr( self::field_name( $key ) ); ?>" value="<?php echo esc_attr( $s[ $key ] ); ?>"></td>
+						<td><input id="lc-<?php echo esc_attr( $key ); ?>" type="color" name="<?php echo esc_attr( self::field_name( $key ) ); ?>" value="<?php echo esc_attr( $s[ $key ] ); ?>">
+						<?php if ( 'color_button_text' === $key ) : ?>
+							<?php $ratio = Lets_Cookies_Settings::contrast( $s['color_primary'], $s['color_button_text'] ); ?>
+							<p class="description">Contraste com a cor principal: <?php echo esc_html( number_format_i18n( $ratio, 1 ) ); ?>:1.
+							<?php if ( $ratio < 4.5 ) : ?><strong>Abaixo do mínimo recomendado (4,5:1): o texto dos botões fica difícil de ler.</strong><?php endif; ?></p>
+						<?php endif; ?></td>
 					</tr>
 					<?php endforeach; ?>
 
@@ -225,7 +230,7 @@ class Lets_Cookies_Admin {
 			foreach ( (array) $s['enabled_categories'] as $cat ) {
 				$out[] = array( $name . '[enabled_categories][]', $cat );
 			}
-			foreach ( array( 'policy_url', 'rights_url', 'policy_version', 'retention_days', 'position', 'color_primary', 'color_text', 'color_background' ) as $key ) {
+			foreach ( array( 'policy_url', 'rights_url', 'policy_version', 'retention_days', 'position', 'color_primary', 'color_text', 'color_background', 'color_button_text' ) as $key ) {
 				$out[] = array( $name . '[' . $key . ']', $s[ $key ] );
 			}
 			if ( $s['show_floating'] ) {

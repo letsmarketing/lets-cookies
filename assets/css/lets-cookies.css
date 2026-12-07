@@ -88,7 +88,7 @@
 	border: 2px solid var(--lets-ck-primary, #55693c);
 	border-radius: var(--lets-ck-radius);
 	background: var(--lets-ck-primary, #55693c);
-	color: #fff;
+	color: var(--lets-ck-on-primary, #fff);
 	font: inherit;
 	font-size: 14px;
 	font-weight: 600;
@@ -240,7 +240,7 @@ html.lets-ck-open { overflow: hidden; }
 	border: 0;
 	border-radius: 50%;
 	background: var(--lets-ck-primary, #55693c);
-	color: #fff;
+	color: var(--lets-ck-on-primary, #fff);
 	box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
 	cursor: pointer;
 	display: flex;
@@ -288,7 +288,7 @@ html.lets-ck-open { overflow: hidden; }
 	border: 0;
 	border-radius: var(--lets-ck-radius);
 	background: var(--lets-ck-primary, #55693c);
-	color: #fff;
+	color: var(--lets-ck-on-primary, #fff);
 	font: inherit;
 	font-weight: 700;
 	cursor: pointer;
