@@ -25,6 +25,8 @@ require dirname(__DIR__) . '/includes/class-blocker.php';
 require dirname(__DIR__) . '/includes/class-frontend.php';
 require dirname(__DIR__) . '/includes/functions.php';
 
+function qtranxf_getLanguage(){ return $GLOBALS['lc_lang'] ?? 'pt'; }
+function qtranxf_convertURL($u,$l){ return str_replace('https://site.test/','https://site.test/'.$l.'/',$u); }
 $fail=0; function ok($c,$m){global $fail; echo ($c?'  ok   ':'  FALHA ').$m."\n"; if(!$c)$fail++;}
 
 echo "Bloqueio de iframes\n";
@@ -109,6 +111,31 @@ ok(strpos($acf,'lets-ck-embed')!==false && strpos($acf,' src="https://www.youtub
 
 $sc=Lets_Cookies_Blocker::filter_content('<iframe width="100%" height="166" src="https://w.soundcloud.com/player/?url=https%3A//api.soundcloud.com/tracks/123"></iframe>');
 ok(strpos($sc,'lets-ck-embed')!==false && strpos($sc,'SoundCloud')!==false, 'SoundCloud também fica bloqueado');
+
+echo "Sites bilíngues (inglês)\n";
+ok(Lets_Cookies_Settings::language()==='pt', 'sem idioma definido, fica em português');
+$GLOBALS['lc_lang']='en';
+ok(Lets_Cookies_Settings::language()==='en', 'qTranslate em inglês: idioma en');
+$t=Lets_Cookies_Settings::texts();
+ok($t['title']==='Your privacy' && $t['accept_all']==='Accept all', 'textos do banner em inglês');
+ok(Lets_Cookies_Settings::category_labels()['embedded']==='Embedded content', 'categorias em inglês');
+$u=Lets_Cookies_Settings::ui_strings();
+ok($u['close']==='Close' && $u['col_duration']==='Duration', 'textos fixos do painel em inglês');
+foreach(array('6 meses'=>'6 months','1 ano'=>'1 year','2 anos'=>'2 years','1 dia'=>'1 day','24 horas'=>'24 hours','1 mês'=>'1 month','Sessão'=>'Session','3 meses'=>'3 months') as $pt=>$en){ ok(Lets_Cookies_Settings::translate_duration($pt)===$en, "prazo \"$pt\" vira \"$en\""); }
+$c=Lets_Cookies_Settings::translate_cookie(array('name'=>'_ga_DYY4V2FX18','provider'=>'Google','purpose'=>'Mantém o estado da sessão.','duration'=>'2 anos'));
+ok($c['purpose']==='Keeps the session state.' && $c['duration']==='2 years', 'cookie _ga_<ID> traduzido');
+$c2=Lets_Cookies_Settings::translate_cookie(array('name'=>'lets_cookies_consent','provider'=>'Este site','purpose'=>'x','duration'=>'6 meses'));
+ok($c2['provider']==='This site', 'provedor "Este site" vira "This site"');
+$c3=Lets_Cookies_Settings::translate_cookie(array('name'=>'cookie_novo','provider'=>'X','purpose'=>'Finalidade em português.','duration'=>'1 ano'));
+ok($c3['purpose']==='Finalidade em português.', 'cookie sem tradução mantém a finalidade original');
+ok(Lets_Cookies_Settings::localize_url('https://site.test/politica/')==='https://site.test/en/politica/', 'link da política vai para /en/');
+ok(Lets_Cookies_Settings::localize_url('mailto:dpo@site.test')==='mailto:dpo@site.test', 'e-mail não muda');
+$emb=Lets_Cookies_Blocker::filter_content('<iframe src="https://www.youtube.com/embed/abc123XYZ"></iframe>');
+ok(strpos($emb,'Load content')!==false && strpos($emb,'Carregar conteúdo')===false, 'aviso dos vídeos em inglês');
+$san3=Lets_Cookies_Settings::sanitize(array('texts_en'=>array('title'=>'Privacy at BVZ','accept_all'=>'  ')));
+ok($san3['texts_en']['title']==='Privacy at BVZ' && $san3['texts_en']['accept_all']==='Accept all', 'textos em inglês salvos; vazio volta ao padrão');
+$GLOBALS['lc_lang']='pt';
+ok(Lets_Cookies_Settings::texts()['title']==='Sua privacidade', 'de volta ao português');
 
 echo $fail ? "\n$fail FALHA(S)\n" : "\nTodos os testes passaram\n";
 exit($fail?1:0);

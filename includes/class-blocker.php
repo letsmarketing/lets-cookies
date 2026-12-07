@@ -132,7 +132,8 @@ class Lets_Cookies_Blocker {
 			$ratio = ( (float) $width > 0 ) ? round( (float) $height / (float) $width * 100, 2 ) : 56.25;
 			$style = 'padding-top:' . $ratio . '%';
 		}
-		$title = '' !== $title ? $title : sprintf( 'Conteúdo de %s', $name );
+		$ui    = Lets_Cookies_Settings::ui_strings();
+		$title = '' !== $title ? $title : sprintf( $ui['embed_title'], $name );
 		$open  = self::public_url( $service, $src );
 
 		$iframe = sprintf(
@@ -144,15 +145,11 @@ class Lets_Cookies_Blocker {
 		$html  = '<div class="lets-ck-embed" data-lets-category="embedded" data-lets-service="' . esc_attr( $service ) . '" style="' . esc_attr( $style ) . '">';
 		$html .= '<template>' . $iframe . '</template>';
 		$html .= '<div class="lets-ck-embed__box">';
-		$html .= '<p>' . sprintf(
-			/* translators: %s: provider name */
-			esc_html__( 'Este conteúdo é fornecido por %s, que pode instalar cookies e transferir dados de navegação para fora do Brasil.', 'lets-cookies' ),
-			'<strong>' . esc_html( $name ) . '</strong>'
-		) . '</p>';
-		$html .= '<button type="button" class="lets-ck-embed__btn">' . esc_html__( 'Carregar conteúdo', 'lets-cookies' ) . '</button>';
-		$html .= '<p class="lets-ck-embed__note">' . esc_html__( 'Requer autorização dos cookies de “Conteúdo incorporado”.', 'lets-cookies' );
+		$html .= '<p>' . sprintf( esc_html( $ui['embed_notice'] ), '<strong>' . esc_html( $name ) . '</strong>' ) . '</p>';
+		$html .= '<button type="button" class="lets-ck-embed__btn">' . esc_html( $ui['embed_load'] ) . '</button>';
+		$html .= '<p class="lets-ck-embed__note">' . esc_html( $ui['embed_note'] );
 		if ( $open ) {
-			$html .= ' <a href="' . esc_url( $open ) . '" target="_blank" rel="noopener noreferrer">' . sprintf( esc_html__( 'Abrir no %s', 'lets-cookies' ), esc_html( $name ) ) . '</a>';
+			$html .= ' <a href="' . esc_url( $open ) . '" target="_blank" rel="noopener noreferrer">' . sprintf( esc_html( $ui['embed_open'] ), esc_html( $name ) ) . '</a>';
 		}
 		$html .= '</p></div></div>';
 		return $html;

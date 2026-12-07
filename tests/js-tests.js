@@ -141,6 +141,17 @@ await new Promise(r => setTimeout(r, 400));
   const a = w4.__posts[0].body;
   ok(a.action === 'accept_all' && a.choices.analytics && a.choices.embedded && !a.choices.marketing, 'aceitar todos só aceita categorias ativas no site');
 
+  console.log('Versão em inglês');
+  let w8 = await page(null, { config: { lang: 'en', ui: { close: 'Close', view_cookies: 'View cookies', col_cookie: 'Cookie', col_provider: 'Provider', col_purpose: 'Purpose', col_duration: 'Duration' } } });
+  click(w8, q(w8, '.lets-ck-banner button[data-lets-action="customize"]'));
+  const th = [...w8.document.querySelectorAll('.lets-ck-overlay th')].map(t => t.textContent).join('|');
+  ok(th === 'Cookie|Provider|Purpose|Duration', 'cabeçalhos da tabela de cookies em inglês');
+  ok(q(w8, '.lets-ck-overlay summary').textContent.includes('View cookies'), 'resumo "View cookies" em inglês');
+  ok(q(w8, '.lets-ck-overlay [aria-label="Close"]'), 'botão fechar com rótulo em inglês');
+  let w9 = await page();
+  click(w9, q(w9, '.lets-ck-banner button[data-lets-action="customize"]'));
+  ok([...w9.document.querySelectorAll('.lets-ck-overlay th')].map(t => t.textContent).join('|') === 'Cookie|Provedor|Finalidade|Prazo', 'sem cfg.ui, continua em português');
+
   console.log(fail ? `\n${fail} FALHA(S)` : '\nTodos os testes passaram');
   process.exit(fail ? 1 : 0);
 }

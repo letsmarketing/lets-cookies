@@ -228,6 +228,25 @@ class Lets_Cookies_Admin {
 						</td>
 					</tr>
 					<?php endforeach; ?>
+					<tr>
+						<th scope="row" colspan="2"><h2 style="margin:24px 0 0">Textos em inglês</h2>
+						<p class="description" style="font-weight:normal">Usados nas páginas em inglês de sites bilíngues (qTranslate-XT ou Polylang). Nos outros sites, ficam guardados sem uso.</p></th>
+					</tr>
+					<?php
+					foreach ( $text_labels as $key => $label ) :
+						$long = in_array( $key, array( 'message', 'prefs_intro', 'browser_info', 'cat_necessary', 'cat_analytics', 'cat_embedded', 'cat_marketing' ), true );
+						?>
+					<tr>
+						<th scope="row"><label for="lc-te-<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $label ); ?> (EN)</label></th>
+						<td>
+						<?php if ( $long ) : ?>
+							<textarea id="lc-te-<?php echo esc_attr( $key ); ?>" class="large-text" rows="3" name="<?php echo esc_attr( self::field_name( 'texts_en', $key ) ); ?>"><?php echo esc_textarea( $s['texts_en'][ $key ] ); ?></textarea>
+						<?php else : ?>
+							<input id="lc-te-<?php echo esc_attr( $key ); ?>" type="text" class="regular-text" name="<?php echo esc_attr( self::field_name( 'texts_en', $key ) ); ?>" value="<?php echo esc_attr( $s['texts_en'][ $key ] ); ?>">
+						<?php endif; ?>
+						</td>
+					</tr>
+					<?php endforeach; ?>
 
 				<?php elseif ( 'integracoes' === $tab ) : ?>
 					<?php
@@ -280,6 +299,9 @@ class Lets_Cookies_Admin {
 		if ( 'textos' !== $tab ) {
 			foreach ( $s['texts'] as $key => $value ) {
 				$out[] = array( $name . '[texts][' . $key . ']', $value );
+			}
+			foreach ( $s['texts_en'] as $key => $value ) {
+				$out[] = array( $name . '[texts_en][' . $key . ']', $value );
 			}
 		}
 		if ( 'integracoes' !== $tab ) {

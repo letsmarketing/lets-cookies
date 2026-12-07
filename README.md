@@ -2,7 +2,7 @@
 
 Plugin WordPress de banner de cookies e registro de consentimento (LGPD) da Lets Marketing.
 
-**Status:** protótipo `0.1.7`, para testes em homologação. Não usar em produção antes do piloto e da revisão jurídica.
+**Status:** protótipo `0.1.8`, para testes em homologação. Não usar em produção antes do piloto e da revisão jurídica.
 
 ## Princípios
 
@@ -22,6 +22,7 @@ Os requisitos vêm do *Guia Orientativo Cookies e Proteção de Dados Pessoais* 
 - Iframes de YouTube (trocado por youtube-nocookie), Vimeo, Spotify e Google Maps no conteúdo viram um aviso com o botão "Carregar conteúdo".
 - Registro de consentimento em tabela própria: ID aleatório, data UTC, versão da política, escolha por categoria, IP truncado em HMAC e hash encadeado. Exportação CSV e limpeza automática pelo prazo configurado.
 - Versão da política: ao aumentar o número, o banner volta a pedir consentimento a todos.
+- Sites bilíngues (qTranslate-XT, Polylang ou idioma do WordPress): na versão em inglês, banner, painel, categorias, tabela de cookies, prazos e aviso dos vídeos saem em inglês, e os links da Política apontam para a página em /en/. Textos em inglês editáveis na aba Textos.
 - Revogação: botão flutuante e links "Preferências de cookies"; ao revogar, cookies próprios conhecidos são apagados e a página recarrega.
 
 ## Uso nos temas

@@ -104,7 +104,9 @@ gtag('consent', 'default', {ad_storage:'denied', ad_user_data:'denied', ad_perso
 	 */
 	public static function config() {
 		$settings   = Lets_Cookies_Settings::get();
-		$labels     = Lets_Cookies_Settings::category_labels();
+		$lang       = Lets_Cookies_Settings::language();
+		$texts      = Lets_Cookies_Settings::texts();
+		$labels     = Lets_Cookies_Settings::category_labels( $lang );
 		$enabled    = Lets_Cookies_Settings::enabled_categories();
 		$cookies    = Lets_Cookies_Catalog::cookies_by_category();
 		$categories = array();
@@ -113,9 +115,9 @@ gtag('consent', 'default', {ad_storage:'denied', ad_user_data:'denied', ad_perso
 			$categories[] = array(
 				'key'         => $cat,
 				'label'       => $labels[ $cat ],
-				'description' => $settings['texts'][ 'cat_' . $cat ],
+				'description' => $texts[ 'cat_' . $cat ],
 				'required'    => 'necessary' === $cat,
-				'cookies'     => isset( $cookies[ $cat ] ) ? $cookies[ $cat ] : array(),
+				'cookies'     => isset( $cookies[ $cat ] ) ? ( 'en' === $lang ? array_map( array( 'Lets_Cookies_Settings', 'translate_cookie' ), $cookies[ $cat ] ) : $cookies[ $cat ] ) : array(),
 			);
 		}
 
@@ -124,9 +126,11 @@ gtag('consent', 'default', {ad_storage:'denied', ad_user_data:'denied', ad_perso
 			'cookieName'   => self::COOKIE,
 			'cookieDays'   => 180,
 			'categories'   => $categories,
-			'texts'        => $settings['texts'],
-			'policyUrl'    => $settings['policy_url'],
-			'rightsUrl'    => $settings['rights_url'],
+			'lang'         => $lang,
+			'texts'        => $texts,
+			'ui'           => Lets_Cookies_Settings::ui_strings( $lang ),
+			'policyUrl'    => Lets_Cookies_Settings::localize_url( $settings['policy_url'] ),
+			'rightsUrl'    => Lets_Cookies_Settings::localize_url( $settings['rights_url'] ),
 			'restUrl'      => esc_url_raw( rest_url( 'lets-cookies/v1/consent' ) ),
 			'position'     => $settings['position'],
 			'showFloating' => (bool) $settings['show_floating'],
@@ -142,6 +146,17 @@ gtag('consent', 'default', {ad_storage:'denied', ad_user_data:'denied', ad_perso
 	 * @return array
 	 */
 	public static function browser_links() {
+		if ( 'en' === Lets_Cookies_Settings::language() ) {
+			return apply_filters(
+				'lets_cookies_browser_links',
+				array(
+					array( 'name' => 'Google Chrome', 'url' => 'https://support.google.com/chrome/answer/95647?hl=en' ),
+					array( 'name' => 'Mozilla Firefox', 'url' => 'https://support.mozilla.org/kb/clear-cookies-and-site-data-firefox' ),
+					array( 'name' => 'Safari (Mac)', 'url' => 'https://support.apple.com/guide/safari/manage-cookies-sfri11471/mac' ),
+					array( 'name' => 'Microsoft Edge', 'url' => 'https://support.microsoft.com/en-us/microsoft-edge/temporarily-allow-cookies-and-site-data-in-microsoft-edge-597f04f2-c0ce-f08c-7c2b-541086362bd2' ),
+				)
+			);
+		}
 		return apply_filters(
 			'lets_cookies_browser_links',
 			array(

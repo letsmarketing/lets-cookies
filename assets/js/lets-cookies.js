@@ -12,6 +12,7 @@
 
 	var CATS = ['analytics', 'embedded', 'marketing'];
 	var T = cfg.texts || {};
+	var U = cfg.ui || { close: 'Fechar', view_cookies: 'Ver cookies', col_cookie: 'Cookie', col_provider: 'Provedor', col_purpose: 'Finalidade', col_duration: 'Prazo' };
 	var enabled = cfg.categories
 		.filter(function (c) { return !c.required; })
 		.map(function (c) { return c.key; });
@@ -333,7 +334,7 @@
 	function buildPrefs() {
 		var overlay = el('div', { className: 'lets-ck-overlay' });
 		var dialog = el('div', { className: 'lets-ck-prefs', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'lets-ck-prefs-title' });
-		var close = el('button', { type: 'button', className: 'lets-ck-close', 'aria-label': 'Fechar' }, '×');
+		var close = el('button', { type: 'button', className: 'lets-ck-close', 'aria-label': U.close }, '×');
 		close.addEventListener('click', closePrefs);
 		dialog.appendChild(close);
 		dialog.appendChild(el('h2', { id: 'lets-ck-prefs-title', className: 'lets-ck-title' }, T.prefs_title));
@@ -356,10 +357,10 @@
 			box.appendChild(el('p', { className: 'lets-ck-cat-desc' }, cat.description));
 			if (cat.cookies && cat.cookies.length) {
 				var det = el('details', { className: 'lets-ck-cookies' });
-				det.appendChild(el('summary', {}, 'Ver cookies (' + cat.cookies.length + ')'));
+				det.appendChild(el('summary', {}, U.view_cookies + ' (' + cat.cookies.length + ')'));
 				var table = el('table');
 				var thead = el('tr');
-				['Cookie', 'Provedor', 'Finalidade', 'Prazo'].forEach(function (h) { thead.appendChild(el('th', { scope: 'col' }, h)); });
+				[U.col_cookie, U.col_provider, U.col_purpose, U.col_duration].forEach(function (h) { thead.appendChild(el('th', { scope: 'col' }, h)); });
 				table.appendChild(thead);
 				cat.cookies.forEach(function (ck) {
 					var tr = el('tr');
