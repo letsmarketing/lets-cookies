@@ -1,0 +1,402 @@
+From c07c8e37622c5edc53d014a8fe3a391de88ba70c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 23 Nov 2026 23:11:59 -0300
+Subject: [PATCH 1/2] =?UTF-8?q?0.1.5:=20conte=C3=BAdo=20incorporado=20carr?=
+ =?UTF-8?q?ega=20s=C3=B3=20no=20clique=20(op=C3=A7=C3=A3o,=20ligada=20por?=
+ =?UTF-8?q?=20padr=C3=A3o)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Mesmo com a categoria autorizada, cada vídeo, mapa ou podcast espera o
+clique do visitante, como pediu o jurídico do Freitas e Assad. A opção
+fica em Geral e também pode ser trocada pelo filtro
+lets_cookies_click_to_load.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_012PMVr6i4XaXNWtvxLaSEXT
+---
+ README.md                   |  2 +-
+ assets/js/lets-cookies.js   |  4 +++-
+ includes/class-admin.php    |  8 ++++++++
+ includes/class-frontend.php |  1 +
+ includes/class-settings.php |  2 ++
+ lets-cookies.php            |  4 ++--
+ tests/js-tests.js           | 14 +++++++++++---
+ 7 files changed, 28 insertions(+), 7 deletions(-)
+
+diff --git a/README.md b/README.md
+index c5ebdbd..0d8a639 100644
+--- a/README.md
++++ b/README.md
+@@ -2,7 +2,7 @@
+ 
+ Plugin WordPress de banner de cookies e registro de consentimento (LGPD) da Lets Marketing.
+ 
+-**Status:** protótipo `0.1.4`, para testes em homologação. Não usar em produção antes do piloto e da revisão jurídica.
++**Status:** protótipo `0.1.5`, para testes em homologação. Não usar em produção antes do piloto e da revisão jurídica.
+ 
+ ## Princípios
+ 
+diff --git a/assets/js/lets-cookies.js b/assets/js/lets-cookies.js
+index 35c7b76..df065a1 100644
+--- a/assets/js/lets-cookies.js
++++ b/assets/js/lets-cookies.js
+@@ -136,7 +136,9 @@
+ 		if (!granted('embedded')) {
+ 			return;
+ 		}
+-		Array.prototype.forEach.call(document.querySelectorAll('.lets-ck-embed:not(.is-loaded)'), loadEmbed); // Com consentimento, todos os conteúdos carregam.
++		// Com "carregar só no clique", só abre o conteúdo que o visitante clicou antes de autorizar.
++		var sel = cfg.clickToLoad ? '.lets-ck-embed.is-pending:not(.is-loaded)' : '.lets-ck-embed:not(.is-loaded)';
++		Array.prototype.forEach.call(document.querySelectorAll(sel), loadEmbed);
+ 	}
+ 
+ 	/* Apaga cookies próprios de categorias revogadas (os de terceiros não são acessíveis). */
+diff --git a/includes/class-admin.php b/includes/class-admin.php
+index 8ea1662..c1c3e9d 100644
+--- a/includes/class-admin.php
++++ b/includes/class-admin.php
+@@ -139,6 +139,11 @@ class Lets_Cookies_Admin {
+ 						<td><label><input type="checkbox" name="<?php echo esc_attr( self::field_name( 'show_floating' ) ); ?>" value="1" <?php checked( $s['show_floating'], 1 ); ?>> Mostrar botão para reabrir as preferências</label>
+ 						<p class="description">Se desligar, coloque o shortcode [lets_cookies_preferences] ou um link para #lets-cookies no rodapé.</p></td>
+ 					</tr>
++					<tr>
++						<th scope="row">Conteúdo incorporado</th>
++						<td><label><input type="checkbox" name="<?php echo esc_attr( self::field_name( 'click_to_load' ) ); ?>" value="1" <?php checked( $s['click_to_load'], 1 ); ?>> Carregar vídeos, mapas e podcasts só quando o visitante clicar</label>
++						<p class="description">Mesmo depois do consentimento, cada conteúdo espera o clique do visitante. Se desligar, os conteúdos carregam sozinhos para quem já autorizou a categoria.</p></td>
++					</tr>
+ 					<?php foreach ( array( 'color_primary' => 'Cor principal', 'color_text' => 'Cor do texto', 'color_background' => 'Cor de fundo' ) as $key => $label ) : ?>
+ 					<tr>
+ 						<th scope="row"><label for="lc-<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $label ); ?></label></th>
+@@ -226,6 +231,9 @@ class Lets_Cookies_Admin {
+ 			if ( $s['show_floating'] ) {
+ 				$out[] = array( $name . '[show_floating]', '1' );
+ 			}
++			if ( $s['click_to_load'] ) {
++				$out[] = array( $name . '[click_to_load]', '1' );
++			}
+ 		}
+ 		if ( 'textos' !== $tab ) {
+ 			foreach ( $s['texts'] as $key => $value ) {
+diff --git a/includes/class-frontend.php b/includes/class-frontend.php
+index ac210c6..08c068b 100644
+--- a/includes/class-frontend.php
++++ b/includes/class-frontend.php
+@@ -129,6 +129,7 @@ gtag('consent', 'default', {ad_storage:'denied', ad_user_data:'denied', ad_perso
+ 			'restUrl'      => esc_url_raw( rest_url( 'lets-cookies/v1/consent' ) ),
+ 			'position'     => $settings['position'],
+ 			'showFloating' => (bool) $settings['show_floating'],
++			'clickToLoad'  => (bool) apply_filters( 'lets_cookies_click_to_load', ! empty( $settings['click_to_load'] ) ),
+ 			'browserLinks' => self::browser_links(),
+ 		);
+ 	}
+diff --git a/includes/class-settings.php b/includes/class-settings.php
+index 487e8c8..7ee459e 100644
+--- a/includes/class-settings.php
++++ b/includes/class-settings.php
+@@ -29,6 +29,7 @@ class Lets_Cookies_Settings {
+ 			'rights_url'         => '',
+ 			'retention_days'     => 365,
+ 			'show_floating'      => 1,
++			'click_to_load'      => 1,
+ 			'position'           => 'bottom-right',
+ 			'color_primary'      => '#55693c',
+ 			'color_text'         => '#1f1f1f',
+@@ -120,6 +121,7 @@ class Lets_Cookies_Settings {
+ 		$out['policy_version'] = isset( $input['policy_version'] ) ? max( 1, absint( $input['policy_version'] ) ) : $current['policy_version'];
+ 		$out['retention_days'] = isset( $input['retention_days'] ) ? min( 3650, max( 30, absint( $input['retention_days'] ) ) ) : $current['retention_days'];
+ 		$out['show_floating']  = empty( $input['show_floating'] ) ? 0 : 1;
++		$out['click_to_load']  = empty( $input['click_to_load'] ) ? 0 : 1;
+ 		$out['position']       = ( isset( $input['position'] ) && in_array( $input['position'], array( 'bottom-right', 'bottom-left', 'bottom-bar' ), true ) ) ? $input['position'] : 'bottom-right';
+ 
+ 		foreach ( array( 'color_primary', 'color_text', 'color_background' ) as $key ) {
+diff --git a/lets-cookies.php b/lets-cookies.php
+index cc54ee6..e43adef 100644
+--- a/lets-cookies.php
++++ b/lets-cookies.php
+@@ -3,7 +3,7 @@
+  * Plugin Name:       Lets Cookies
+  * Plugin URI:        https://letsite.com.br/
+  * Description:       Banner de cookies e registro de consentimento (LGPD) da Lets. Roda inteiro no próprio site: nenhuma requisição externa antes do consentimento e registro guardado no banco do WordPress.
+- * Version:           0.1.4
++ * Version:           0.1.5
+  * Requires at least: 6.2
+  * Requires PHP:      7.4
+  * Author:            Lets Marketing
+@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
+ 	exit;
+ }
+ 
+-define( 'LETS_COOKIES_VERSION', '0.1.4' );
++define( 'LETS_COOKIES_VERSION', '0.1.5' );
+ define( 'LETS_COOKIES_FILE', __FILE__ );
+ define( 'LETS_COOKIES_DIR', plugin_dir_path( __FILE__ ) );
+ define( 'LETS_COOKIES_URL', plugin_dir_url( __FILE__ ) );
+diff --git a/tests/js-tests.js b/tests/js-tests.js
+index c40bc6b..a2a0750 100644
+--- a/tests/js-tests.js
++++ b/tests/js-tests.js
+@@ -12,7 +12,7 @@ const config = {
+     { key: 'embedded', label: 'Conteúdo incorporado', description: 'd', required: false, cookies: [] },
+   ],
+   texts: { title: 'Sua privacidade', message: 'm', policy_link: 'Política', rights_link: 'Exercer seus direitos', accept_all: 'Aceitar todos', reject_all: 'Rejeitar não necessários', customize: 'Personalizar', save: 'Salvar preferências', prefs_title: 'Preferências', prefs_intro: 'i', always_active: 'Sempre ativos', browser_info: 'b', floating_label: 'Preferências de cookies' },
+-  policyUrl: 'https://site.test/aviso/#politica-de-cookies', rightsUrl: '', restUrl: 'https://site.test/wp-json/lets-cookies/v1/consent', position: 'bottom-right', showFloating: true,
++  policyUrl: 'https://site.test/aviso/#politica-de-cookies', rightsUrl: '', restUrl: 'https://site.test/wp-json/lets-cookies/v1/consent', position: 'bottom-right', showFloating: true, clickToLoad: true,
+   browserLinks: [{ name: 'Google Chrome', url: 'https://support.google.com/chrome/answer/95647?hl=pt-BR' }, { name: 'Malicioso', url: 'javascript:alert(1)' }],
+ };
+ 
+@@ -21,6 +21,7 @@ function page(cookie, opts = {}) {
+     <script type="text/plain" data-lets-category="analytics" data-lets-service="ga4">window.__gaRan = true;</script>
+     <script type="text/plain" data-lets-category="marketing">window.__mkRan = true;</script>
+     <div class="lets-ck-embed" data-lets-category="embedded"><template><iframe data-lets-src="https://www.youtube-nocookie.com/embed/x"></iframe></template><div class="lets-ck-embed__box"><button type="button" class="lets-ck-embed__btn">Carregar</button></div></div>
++    <div class="lets-ck-embed" id="embed2" data-lets-category="embedded"><template><iframe data-lets-src="https://www.youtube-nocookie.com/embed/y"></iframe></template><div class="lets-ck-embed__box"><button type="button" class="lets-ck-embed__btn">Carregar</button></div></div>
+     <a href="#lets-cookies" id="footer-link">Preferências de cookies</a>
+   </body></html>`;
+   const vc = new VirtualConsole();
+@@ -32,7 +33,7 @@ function page(cookie, opts = {}) {
+   w.fetch = (url, o) => { w.__posts.push({ url, body: JSON.parse(o.body), credentials: o.credentials }); return opts.fail ? Promise.reject(new Error('offline')) : Promise.resolve({ ok: true, status: 201 }); };
+   w.crypto.randomUUID = () => '3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90';
+   if (cookie) w.document.cookie = cookie + '; Path=/';
+-  w.LetsCookiesConfig = JSON.parse(JSON.stringify(config));
++  w.LetsCookiesConfig = Object.assign(JSON.parse(JSON.stringify(config)), opts.config || {});
+   w.eval(code);
+   return new Promise(r => { if (w.document.readyState !== 'loading') r(w); else w.document.addEventListener('DOMContentLoaded', () => setTimeout(() => r(w), 0)); });
+ }
+@@ -87,6 +88,9 @@ ok(w.document.activeElement && w.document.activeElement.dataset.letsCat === 'emb
+ w.document.activeElement.checked = true;
+ click(w, [...q(w, '.lets-ck-prefs').querySelectorAll('.lets-ck-actions button')][1]);
+ ok(q(w, '.lets-ck-embed iframe[src="https://www.youtube-nocookie.com/embed/x"]'), 'após autorizar, o vídeo pendente carrega');
++ok(!q(w, '#embed2 iframe'), 'só no clique: o outro vídeo da página continua esperando o clique');
++click(w, q(w, '#embed2 .lets-ck-embed__btn'));
++ok(q(w, '#embed2 iframe[src="https://www.youtube-nocookie.com/embed/y"]'), 'com consentimento, o clique carrega o vídeo direto');
+ 
+ console.log('Revogação');
+ click(w, q(w, '#footer-link'));
+@@ -107,7 +111,11 @@ await new Promise(r => setTimeout(r, 400));
+   ok(!q(w2, '.lets-ck-embed iframe[src]'), 'vídeo segue bloqueado quando só analíticos foram aceitos');
+   const embOk = 'lets_cookies_consent=' + encodeURIComponent(JSON.stringify({ v: 2, id: '3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90', c: { analytics: false, embedded: true, marketing: false }, t: 1, l: 1 }));
+   let wE = await page(embOk);
+-  ok(q(wE, '.lets-ck-embed iframe[src="https://www.youtube-nocookie.com/embed/x"]'), 'com conteúdo incorporado aceito, o vídeo carrega direto na visita seguinte');
++  ok(!q(wE, '.lets-ck-embed iframe'), 'só no clique: na visita seguinte, o vídeo espera o clique mesmo com consentimento');
++  click(wE, q(wE, '.lets-ck-embed__btn'));
++  ok(q(wE, '.lets-ck-embed iframe[src="https://www.youtube-nocookie.com/embed/x"]') && (!q(wE, '.lets-ck-overlay') || q(wE, '.lets-ck-overlay').hidden), 'o clique carrega o vídeo sem abrir as preferências');
++  let wA = await page(embOk, { config: { clickToLoad: false } });
++  ok(wA.document.querySelectorAll('.lets-ck-embed iframe[src]').length === 2, 'com a opção desligada, os vídeos carregam direto para quem já autorizou');
+   const old = accepted.replace('%22v%22%3A2', '%22v%22%3A1');
+   let w3 = await page(old);
+   ok(q(w3, '.lets-ck-banner') && !w3.__gaRan, 'versão antiga da política: banner volta e nada roda');
+-- 
+2.43.0
+
+
+From a283b3fdc742bda652f4a04da8babbf40ba74750 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 7 Dec 2026 16:18:45 -0300
+Subject: [PATCH 2/2] =?UTF-8?q?0.1.6:=20cor=20do=20texto=20dos=20bot=C3=B5?=
+ =?UTF-8?q?es,=20com=20aviso=20de=20contraste?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+O texto dos botões estava fixo em branco, o que fica ilegível sobre cores
+claras (no BVZ, branco sobre o amarelo dá 1,5:1). Nova opção em Geral,
+com o contraste calculado na hora e aviso abaixo de 4,5:1.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_012PMVr6i4XaXNWtvxLaSEXT
+---
+ README.md                   |  2 +-
+ assets/css/lets-cookies.css |  6 +++---
+ includes/class-admin.php    | 11 ++++++++---
+ includes/class-frontend.php |  5 +++--
+ includes/class-settings.php | 28 +++++++++++++++++++++++++++-
+ lets-cookies.php            |  4 ++--
+ tests/php-tests.php         |  5 +++++
+ 7 files changed, 49 insertions(+), 12 deletions(-)
+
+diff --git a/README.md b/README.md
+index 0d8a639..fade6e7 100644
+--- a/README.md
++++ b/README.md
+@@ -2,7 +2,7 @@
+ 
+ Plugin WordPress de banner de cookies e registro de consentimento (LGPD) da Lets Marketing.
+ 
+-**Status:** protótipo `0.1.5`, para testes em homologação. Não usar em produção antes do piloto e da revisão jurídica.
++**Status:** protótipo `0.1.6`, para testes em homologação. Não usar em produção antes do piloto e da revisão jurídica.
+ 
+ ## Princípios
+ 
+diff --git a/assets/css/lets-cookies.css b/assets/css/lets-cookies.css
+index 924615c..8f6f0f2 100644
+--- a/assets/css/lets-cookies.css
++++ b/assets/css/lets-cookies.css
+@@ -88,7 +88,7 @@
+ 	border: 2px solid var(--lets-ck-primary, #55693c);
+ 	border-radius: var(--lets-ck-radius);
+ 	background: var(--lets-ck-primary, #55693c);
+-	color: #fff;
++	color: var(--lets-ck-on-primary, #fff);
+ 	font: inherit;
+ 	font-size: 14px;
+ 	font-weight: 600;
+@@ -240,7 +240,7 @@ html.lets-ck-open { overflow: hidden; }
+ 	border: 0;
+ 	border-radius: 50%;
+ 	background: var(--lets-ck-primary, #55693c);
+-	color: #fff;
++	color: var(--lets-ck-on-primary, #fff);
+ 	box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+ 	cursor: pointer;
+ 	display: flex;
+@@ -288,7 +288,7 @@ html.lets-ck-open { overflow: hidden; }
+ 	border: 0;
+ 	border-radius: var(--lets-ck-radius);
+ 	background: var(--lets-ck-primary, #55693c);
+-	color: #fff;
++	color: var(--lets-ck-on-primary, #fff);
+ 	font: inherit;
+ 	font-weight: 700;
+ 	cursor: pointer;
+diff --git a/includes/class-admin.php b/includes/class-admin.php
+index c1c3e9d..99225bd 100644
+--- a/includes/class-admin.php
++++ b/includes/class-admin.php
+@@ -144,10 +144,15 @@ class Lets_Cookies_Admin {
+ 						<td><label><input type="checkbox" name="<?php echo esc_attr( self::field_name( 'click_to_load' ) ); ?>" value="1" <?php checked( $s['click_to_load'], 1 ); ?>> Carregar vídeos, mapas e podcasts só quando o visitante clicar</label>
+ 						<p class="description">Mesmo depois do consentimento, cada conteúdo espera o clique do visitante. Se desligar, os conteúdos carregam sozinhos para quem já autorizou a categoria.</p></td>
+ 					</tr>
+-					<?php foreach ( array( 'color_primary' => 'Cor principal', 'color_text' => 'Cor do texto', 'color_background' => 'Cor de fundo' ) as $key => $label ) : ?>
++					<?php foreach ( array( 'color_primary' => 'Cor principal', 'color_button_text' => 'Cor do texto dos botões', 'color_text' => 'Cor do texto', 'color_background' => 'Cor de fundo' ) as $key => $label ) : ?>
+ 					<tr>
+ 						<th scope="row"><label for="lc-<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $label ); ?></label></th>
+-						<td><input id="lc-<?php echo esc_attr( $key ); ?>" type="color" name="<?php echo esc_attr( self::field_name( $key ) ); ?>" value="<?php echo esc_attr( $s[ $key ] ); ?>"></td>
++						<td><input id="lc-<?php echo esc_attr( $key ); ?>" type="color" name="<?php echo esc_attr( self::field_name( $key ) ); ?>" value="<?php echo esc_attr( $s[ $key ] ); ?>">
++						<?php if ( 'color_button_text' === $key ) : ?>
++							<?php $ratio = Lets_Cookies_Settings::contrast( $s['color_primary'], $s['color_button_text'] ); ?>
++							<p class="description">Contraste com a cor principal: <?php echo esc_html( number_format_i18n( $ratio, 1 ) ); ?>:1.
++							<?php if ( $ratio < 4.5 ) : ?><strong>Abaixo do mínimo recomendado (4,5:1): o texto dos botões fica difícil de ler.</strong><?php endif; ?></p>
++						<?php endif; ?></td>
+ 					</tr>
+ 					<?php endforeach; ?>
+ 
+@@ -225,7 +230,7 @@ class Lets_Cookies_Admin {
+ 			foreach ( (array) $s['enabled_categories'] as $cat ) {
+ 				$out[] = array( $name . '[enabled_categories][]', $cat );
+ 			}
+-			foreach ( array( 'policy_url', 'rights_url', 'policy_version', 'retention_days', 'position', 'color_primary', 'color_text', 'color_background' ) as $key ) {
++			foreach ( array( 'policy_url', 'rights_url', 'policy_version', 'retention_days', 'position', 'color_primary', 'color_text', 'color_background', 'color_button_text' ) as $key ) {
+ 				$out[] = array( $name . '[' . $key . ']', $s[ $key ] );
+ 			}
+ 			if ( $s['show_floating'] ) {
+diff --git a/includes/class-frontend.php b/includes/class-frontend.php
+index 08c068b..806cac4 100644
+--- a/includes/class-frontend.php
++++ b/includes/class-frontend.php
+@@ -86,10 +86,11 @@ gtag('consent', 'default', {ad_storage:'denied', ad_user_data:'denied', ad_perso
+ 
+ 		$settings = Lets_Cookies_Settings::get();
+ 		$css      = sprintf(
+-			':root{--lets-ck-primary:%1$s;--lets-ck-text:%2$s;--lets-ck-bg:%3$s;}',
++			':root{--lets-ck-primary:%1$s;--lets-ck-text:%2$s;--lets-ck-bg:%3$s;--lets-ck-on-primary:%4$s;}',
+ 			$settings['color_primary'],
+ 			$settings['color_text'],
+-			$settings['color_background']
++			$settings['color_background'],
++			$settings['color_button_text']
+ 		);
+ 		wp_add_inline_style( 'lets-cookies', $css );
+ 
+diff --git a/includes/class-settings.php b/includes/class-settings.php
+index 7ee459e..8b88a9e 100644
+--- a/includes/class-settings.php
++++ b/includes/class-settings.php
+@@ -34,6 +34,7 @@ class Lets_Cookies_Settings {
+ 			'color_primary'      => '#55693c',
+ 			'color_text'         => '#1f1f1f',
+ 			'color_background'   => '#ffffff',
++			'color_button_text'  => '#ffffff',
+ 			'integrations'       => array(
+ 				'ga4'      => '',
+ 				'clarity'  => '',
+@@ -124,7 +125,7 @@ class Lets_Cookies_Settings {
+ 		$out['click_to_load']  = empty( $input['click_to_load'] ) ? 0 : 1;
+ 		$out['position']       = ( isset( $input['position'] ) && in_array( $input['position'], array( 'bottom-right', 'bottom-left', 'bottom-bar' ), true ) ) ? $input['position'] : 'bottom-right';
+ 
+-		foreach ( array( 'color_primary', 'color_text', 'color_background' ) as $key ) {
++		foreach ( array( 'color_primary', 'color_text', 'color_background', 'color_button_text' ) as $key ) {
+ 			$color       = isset( $input[ $key ] ) ? sanitize_hex_color( $input[ $key ] ) : '';
+ 			$out[ $key ] = $color ? $color : $defaults[ $key ];
+ 		}
+@@ -157,4 +158,29 @@ class Lets_Cookies_Settings {
+ 
+ 		return $out;
+ 	}
++
++	/**
++	 * Contraste entre duas cores (WCAG), de 1 a 21.
++	 *
++	 * @param string $a Cor em hexadecimal.
++	 * @param string $b Cor em hexadecimal.
++	 * @return float
++	 */
++	public static function contrast( $a, $b ) {
++		$lum = function ( $hex ) {
++			$hex = ltrim( (string) $hex, '#' );
++			if ( 3 === strlen( $hex ) ) {
++				$hex = $hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2];
++			}
++			$out = array();
++			foreach ( array( 0, 2, 4 ) as $p ) {
++				$c     = hexdec( substr( $hex, $p, 2 ) ) / 255;
++				$out[] = $c <= 0.03928 ? $c / 12.92 : pow( ( $c + 0.055 ) / 1.055, 2.4 );
++			}
++			return 0.2126 * $out[0] + 0.7152 * $out[1] + 0.0722 * $out[2];
++		};
++		$l1 = $lum( $a );
++		$l2 = $lum( $b );
++		return ( max( $l1, $l2 ) + 0.05 ) / ( min( $l1, $l2 ) + 0.05 );
++	}
+ }
+diff --git a/lets-cookies.php b/lets-cookies.php
+index e43adef..f3b8624 100644
+--- a/lets-cookies.php
++++ b/lets-cookies.php
+@@ -3,7 +3,7 @@
+  * Plugin Name:       Lets Cookies
+  * Plugin URI:        https://letsite.com.br/
+  * Description:       Banner de cookies e registro de consentimento (LGPD) da Lets. Roda inteiro no próprio site: nenhuma requisição externa antes do consentimento e registro guardado no banco do WordPress.
+- * Version:           0.1.5
++ * Version:           0.1.6
+  * Requires at least: 6.2
+  * Requires PHP:      7.4
+  * Author:            Lets Marketing
+@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
+ 	exit;
+ }
+ 
+-define( 'LETS_COOKIES_VERSION', '0.1.5' );
++define( 'LETS_COOKIES_VERSION', '0.1.6' );
+ define( 'LETS_COOKIES_FILE', __FILE__ );
+ define( 'LETS_COOKIES_DIR', plugin_dir_path( __FILE__ ) );
+ define( 'LETS_COOKIES_URL', plugin_dir_url( __FILE__ ) );
+diff --git a/tests/php-tests.php b/tests/php-tests.php
+index c92b4a2..d272c77 100644
+--- a/tests/php-tests.php
++++ b/tests/php-tests.php
+@@ -93,6 +93,11 @@ ok($san['enabled_categories']===array('analytics'), 'categoria inexistente desca
+ ok($san['integrations']['ga4']==='G-ABC1234', 'ID do GA normalizado');
+ ok($san['integrations']['clarity']==='', 'ID malicioso do Clarity descartado');
+ ok($san['color_primary']==='#55693c', 'cor inválida volta ao padrão');
++$san2 = Lets_Cookies_Settings::sanitize(array('color_button_text'=>'#1f1f1f'));
++ok($san2['color_button_text']==='#1f1f1f', 'cor do texto dos botões é salva');
++ok($san['color_button_text']==='#ffffff', 'sem cor do texto dos botões, fica branco');
++ok(abs(Lets_Cookies_Settings::contrast('#ffffff','#000000')-21)<0.01, 'contraste branco x preto = 21:1');
++ok(Lets_Cookies_Settings::contrast('#ffcc05','#ffffff')<4.5 && Lets_Cookies_Settings::contrast('#ffcc05','#1f1f1f')>=4.5, 'amarelo do BVZ: branco reprova, texto escuro passa');
+ ok($san['policy_version']===1, 'versão mínima 1');
+ 
+ echo "Campos do tema (ACF)\n";
+-- 
+2.43.0
+
