@@ -36,12 +36,16 @@ class Lets_Cookies_Settings {
 			'color_background'   => '#ffffff',
 			'color_button_text'  => '#ffffff',
 			'integrations'       => array(
-				'ga4'      => '',
-				'clarity'  => '',
-				'rdstation' => '',
-				'meta'     => '',
-				'linkedin' => '',
+				'ga4'        => '',
+				'gtm'        => '',
+				'clarity'    => '',
+				'rdstation'  => '',
+				'google_ads' => '',
+				'meta'       => '',
+				'linkedin'   => '',
 			),
+			'embed_providers'    => array( 'youtube', 'vimeo', 'spotify', 'soundcloud', 'googlemaps' ),
+			'custom_services'    => array(),
 			'texts'              => array(
 				'title'          => 'Sua privacidade',
 				'message'        => 'Usamos cookies necessários para o funcionamento do site. Com o seu consentimento, também usamos cookies para entender como o site é utilizado e para exibir conteúdos de terceiros, como vídeos. Você pode aceitar todos, recusar os não necessários ou escolher por categoria.',
@@ -200,6 +204,7 @@ class Lets_Cookies_Settings {
 				'_ga_*'                    => 'Keeps the session state.',
 				'_gid'                     => 'Distinguishes visitors to measure daily audience.',
 				'_gcl_au'                  => 'Measures Google Ads conversions.',
+				'IDE'                      => 'Shows Google ads to people who visited the site and measures the results.',
 				'_clck'                    => 'Stores the Clarity identifier and preferences for this site.',
 				'_clsk'                    => 'Links the pages viewed in the same session.',
 				'CLID'                     => 'Identifies the first visit to sites using Clarity.',
@@ -220,11 +225,14 @@ class Lets_Cookies_Settings {
 			)
 		);
 		$name = (string) $cookie['name'];
-		if ( isset( $purposes[ $name ] ) ) {
+		if ( ! empty( $cookie['purpose_en'] ) ) {
+			$cookie['purpose'] = $cookie['purpose_en'];
+		} elseif ( isset( $purposes[ $name ] ) ) {
 			$cookie['purpose'] = $purposes[ $name ];
 		} elseif ( 0 === strpos( $name, '_ga_' ) && isset( $purposes['_ga_*'] ) ) {
 			$cookie['purpose'] = $purposes['_ga_*'];
 		}
+		unset( $cookie['purpose_en'] );
 		if ( 'Este site' === $cookie['provider'] ) {
 			$cookie['provider'] = 'This site';
 		}
@@ -290,6 +298,7 @@ class Lets_Cookies_Settings {
 		}
 		$merged                 = array_merge( $defaults, $saved );
 		$merged['integrations'] = array_merge( $defaults['integrations'], isset( $saved['integrations'] ) && is_array( $saved['integrations'] ) ? $saved['integrations'] : array() );
+		$merged['custom_services'] = isset( $saved['custom_services'] ) && is_array( $saved['custom_services'] ) ? $saved['custom_services'] : array();
 		$merged['texts']        = array_merge( $defaults['texts'], isset( $saved['texts'] ) && is_array( $saved['texts'] ) ? $saved['texts'] : array() );
 		$merged['texts_en']     = array_merge( $defaults['texts_en'], isset( $saved['texts_en'] ) && is_array( $saved['texts_en'] ) ? $saved['texts_en'] : array() );
 		return $merged;
@@ -335,21 +344,32 @@ class Lets_Cookies_Settings {
 		}
 
 		$patterns = array(
-			'ga4'       => '/^G-[A-Z0-9]{4,20}$/',
-			'clarity'   => '/^[a-z0-9]{6,20}$/',
-			'rdstation' => '/^[a-f0-9-]{8,64}$/i',
-			'meta'      => '/^[0-9]{6,20}$/',
-			'linkedin'  => '/^[0-9]{3,20}$/',
+			'ga4'        => '/^G-[A-Z0-9]{4,20}$/',
+			'gtm'        => '/^GTM-[A-Z0-9]{4,12}$/',
+			'clarity'    => '/^[a-z0-9]{6,20}$/',
+			'rdstation'  => '/^[a-f0-9-]{8,64}$/i',
+			'google_ads' => '/^AW-[0-9]{6,15}$/',
+			'meta'       => '/^[0-9]{6,20}$/',
+			'linkedin'   => '/^[0-9]{3,20}$/',
 		);
 		foreach ( $patterns as $key => $pattern ) {
 			$value = isset( $input['integrations'][ $key ] ) ? trim( (string) $input['integrations'][ $key ] ) : '';
-			if ( 'ga4' === $key ) {
+			if ( in_array( $key, array( 'ga4', 'gtm', 'google_ads' ), true ) ) {
 				$value = strtoupper( $value );
 			}
 			if ( 'clarity' === $key ) {
 				$value = strtolower( $value );
 			}
 			$out['integrations'][ $key ] = ( '' !== $value && preg_match( $pattern, $value ) ) ? $value : '';
+		}
+
+		if ( isset( $input['embed_providers_sent'] ) ) {
+			$providers              = isset( $input['embed_providers'] ) ? (array) $input['embed_providers'] : array();
+			$out['embed_providers'] = array_values( array_intersect( $defaults['embed_providers'], array_map( 'sanitize_key', $providers ) ) );
+		}
+
+		if ( isset( $input['custom_services'] ) && is_array( $input['custom_services'] ) ) {
+			$out['custom_services'] = self::sanitize_services( $input['custom_services'], $current['custom_services'] );
 		}
 
 		foreach ( array_keys( $defaults['texts'] ) as $key ) {
@@ -368,6 +388,110 @@ class Lets_Cookies_Settings {
 		}
 
 		return $out;
+	}
+
+	/**
+	 * Serviços cadastrados no painel. Linhas sem nome são descartadas.
+	 * Código de script só é aceito de quem pode publicar HTML sem filtro
+	 * (administrador); para os demais, o código salvo antes é mantido.
+	 *
+	 * @param array $rows     Linhas enviadas.
+	 * @param array $previous Serviços já salvos.
+	 * @return array
+	 */
+	public static function sanitize_services( $rows, $previous = array() ) {
+		$can_code = ! function_exists( 'current_user_can' ) || current_user_can( 'unfiltered_html' );
+		$out      = array();
+		foreach ( array_values( $rows ) as $i => $row ) {
+			if ( ! is_array( $row ) ) {
+				continue;
+			}
+			$name = isset( $row['name'] ) ? sanitize_text_field( $row['name'] ) : '';
+			if ( '' === trim( $name ) ) {
+				continue;
+			}
+			$category = isset( $row['category'] ) && in_array( $row['category'], array_merge( array( 'necessary' ), self::CATEGORIES ), true ) ? $row['category'] : 'analytics';
+			$service  = array(
+				'name'     => $name,
+				'category' => $category,
+				'provider' => isset( $row['provider'] ) && '' !== trim( (string) $row['provider'] ) ? sanitize_text_field( $row['provider'] ) : $name,
+				'cookies'  => self::parse_cookie_lines( isset( $row['cookies'] ) ? $row['cookies'] : '' ),
+				'src'      => '',
+				'code'     => '',
+			);
+			if ( ! isset( $row['script'] ) && ( isset( $row['src'] ) || isset( $row['code'] ) ) ) {
+				// Já no formato salvo (o WordPress chama a sanitização duas vezes ao criar a opção).
+				$service['src']  = isset( $row['src'] ) ? esc_url_raw( (string) $row['src'] ) : '';
+				$service['code'] = isset( $row['code'] ) && $can_code ? (string) $row['code'] : '';
+			} elseif ( $can_code ) {
+				$script          = self::parse_script( isset( $row['script'] ) ? (string) $row['script'] : '' );
+				$service['src']  = $script['src'];
+				$service['code'] = $script['code'];
+			} else {
+				foreach ( (array) $previous as $old ) {
+					if ( isset( $old['name'] ) && $old['name'] === $name ) {
+						$service['src']  = isset( $old['src'] ) ? $old['src'] : '';
+						$service['code'] = isset( $old['code'] ) ? $old['code'] : '';
+					}
+				}
+			}
+			$out[] = $service;
+		}
+		return $out;
+	}
+
+	/**
+	 * Uma linha por cookie: nome | finalidade | prazo | finalidade em inglês (opcional).
+	 *
+	 * @param string $text Texto do campo.
+	 * @return array<int,array{0:string,1:string,2:string,3:string}>
+	 */
+	public static function parse_cookie_lines( $text ) {
+		if ( is_array( $text ) ) {
+			$lines = array();
+			foreach ( $text as $c ) {
+				$lines[] = implode( ' | ', array_map( 'strval', (array) $c ) );
+			}
+			$text = implode( "\n", $lines );
+		}
+		$cookies = array();
+		foreach ( preg_split( '/\r\n|\r|\n/', $text ) as $line ) {
+			$parts = array_map( 'trim', explode( '|', $line ) );
+			if ( '' === $parts[0] ) {
+				continue;
+			}
+			$cookies[] = array(
+				sanitize_text_field( $parts[0] ),
+				isset( $parts[1] ) ? sanitize_text_field( $parts[1] ) : '',
+				isset( $parts[2] ) && '' !== $parts[2] ? sanitize_text_field( $parts[2] ) : 'Sessão',
+				isset( $parts[3] ) ? sanitize_text_field( $parts[3] ) : '',
+			);
+		}
+		return array_slice( $cookies, 0, 50 );
+	}
+
+	/**
+	 * Aceita um endereço de script ou um código colado (com ou sem a tag
+	 * <script>). Devolve o endereço e o código separados.
+	 *
+	 * @param string $raw Texto do campo.
+	 * @return array{src:string,code:string}
+	 */
+	public static function parse_script( $raw ) {
+		$raw = trim( $raw );
+		$src = '';
+		if ( preg_match( '#^https://\S+$#', $raw ) ) {
+			return array( 'src' => esc_url_raw( $raw ), 'code' => '' );
+		}
+		if ( preg_match( '#<script[^>]*\ssrc=["\']?(https://[^"\'\s>]+)#i', $raw, $m ) ) {
+			$src = esc_url_raw( $m[1] );
+		}
+		$code = preg_replace( '#<script\b[^>]*>|</script\s*>#i', '', $raw );
+		$code = preg_replace( '#<noscript\b.*?</noscript\s*>#is', '', $code );
+		$code = trim( preg_replace( '#<!--.*?-->#s', '', $code ) );
+		// Impede que o código feche a tag em que será impresso.
+		$code = str_ireplace( '</script', '<\/script', $code );
+		return array( 'src' => $src, 'code' => substr( $code, 0, 20000 ) );
 	}
 
 	/**

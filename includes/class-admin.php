@@ -109,6 +109,7 @@ class Lets_Cookies_Admin {
 			'geral'      => 'Geral',
 			'textos'     => 'Textos',
 			'integracoes' => 'Integrações',
+			'servicos'   => 'Serviços e cookies',
 			'registro'   => 'Registro de consentimento',
 		);
 		$labels = Lets_Cookies_Settings::category_labels();
@@ -251,9 +252,11 @@ class Lets_Cookies_Admin {
 				<?php elseif ( 'integracoes' === $tab ) : ?>
 					<?php
 					$fields = array(
-						'ga4'       => array( 'Google Analytics 4', 'G-XXXXXXXXXX', 'Analíticos' ),
-						'clarity'   => array( 'Microsoft Clarity', 'abcdefghij', 'Analíticos' ),
-						'rdstation' => array( 'RD Station (código do loader)', 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx', 'Marketing' ),
+						'ga4'        => array( 'Google Analytics 4', 'G-XXXXXXXXXX', 'Analíticos' ),
+						'gtm'        => array( 'Google Tag Manager', 'GTM-XXXXXXX', 'Analíticos. As tags de anúncio dentro do contêiner seguem o Consent Mode e só gravam cookies com Marketing autorizado' ),
+						'clarity'    => array( 'Microsoft Clarity', 'abcdefghij', 'Analíticos' ),
+						'rdstation'  => array( 'RD Station (código do loader)', 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx', 'Marketing' ),
+						'google_ads' => array( 'Google Ads (tag de conversão)', 'AW-123456789', 'Marketing' ),
 						'meta'      => array( 'Meta Pixel', '123456789012345', 'Marketing' ),
 						'linkedin'  => array( 'LinkedIn Insight (partner ID)', '1234567', 'Marketing' ),
 					);
@@ -265,7 +268,10 @@ class Lets_Cookies_Admin {
 						<p class="description">Categoria: <?php echo esc_html( $f[2] ); ?>. Só carrega depois do consentimento. A categoria precisa estar ativa na aba Geral.</p></td>
 					</tr>
 					<?php endforeach; ?>
-					<tr><td colspan="2"><p><strong>Regra da Lets:</strong> nenhum código de rastreamento colado direto no tema. Scripts próprios usam <code>lets_cookies_script( 'analytics', $codigo )</code>.</p></td></tr>
+					<tr><td colspan="2"><p><strong>Regra da Lets:</strong> nenhum código de rastreamento colado direto no tema. Se o site já carrega uma dessas ferramentas por outro plugin (Site Kit, plugin do RD Station), desligue lá antes de preencher aqui, para não carregar duas vezes. Ferramentas que não estão na lista entram na aba <a href="<?php echo esc_url( self::page_url( 'servicos' ) ); ?>">Serviços e cookies</a>.</p></td></tr>
+
+				<?php elseif ( 'servicos' === $tab ) : ?>
+					<?php self::render_services( $s, $labels ); ?>
 				<?php endif; ?>
 				</table>
 				<?php submit_button( 'Salvar' ); ?>
@@ -312,6 +318,75 @@ class Lets_Cookies_Admin {
 		foreach ( $out as $field ) {
 			printf( '<input type="hidden" name="%s" value="%s">', esc_attr( $field[0] ), esc_attr( $field[1] ) );
 		}
+	}
+
+	/**
+	 * Aba Serviços e cookies: provedores de conteúdo usados e serviços
+	 * cadastrados à mão (o que antes exigia filtro no functions.php).
+	 *
+	 * @param array $s      Configurações.
+	 * @param array $labels Nomes das categorias.
+	 */
+	private static function render_services( $s, $labels ) {
+		$catalog   = Lets_Cookies_Catalog::services();
+		$providers = array( 'youtube', 'vimeo', 'spotify', 'soundcloud', 'googlemaps' );
+		$rows      = array_values( (array) $s['custom_services'] );
+		$rows[]    = array();
+		$rows[]    = array();
+		$can_code  = current_user_can( 'unfiltered_html' );
+		$base      = self::field_name( 'custom_services' );
+		?>
+		<tr>
+			<th scope="row">Conteúdo incorporado usado no site</th>
+			<td>
+				<input type="hidden" name="<?php echo esc_attr( self::field_name( 'embed_providers_sent' ) ); ?>" value="1">
+				<?php foreach ( $providers as $key ) : ?>
+					<p><label><input type="checkbox" name="<?php echo esc_attr( self::field_name( 'embed_providers' ) ); ?>[]" value="<?php echo esc_attr( $key ); ?>" <?php checked( in_array( $key, (array) $s['embed_providers'], true ) ); ?>> <?php echo esc_html( $catalog[ $key ]['name'] ); ?></label></p>
+				<?php endforeach; ?>
+				<p class="description">Só os marcados aparecem na lista de cookies do painel e da política. Os outros continuam bloqueados se aparecerem no site.</p>
+			</td>
+		</tr>
+		<tr>
+			<th scope="row" colspan="2"><h2 style="margin:24px 0 0">Outros serviços</h2>
+			<p class="description" style="font-weight:normal">Para ferramentas que não estão na aba Integrações, ou para listar cookies de algo que outro plugin carrega. Para apagar um serviço, deixe o nome em branco e salve. Depois de salvar, aparecem mais duas linhas em branco.</p></th>
+		</tr>
+		<?php
+		foreach ( $rows as $i => $row ) :
+			$row     = wp_parse_args( $row, array( 'name' => '', 'category' => 'analytics', 'provider' => '', 'cookies' => array(), 'src' => '', 'code' => '' ) );
+			$cookies = array();
+			foreach ( (array) $row['cookies'] as $c ) {
+				$cookies[] = rtrim( implode( ' | ', array_map( 'strval', (array) $c ) ), ' |' );
+			}
+			$script = $row['src'];
+			if ( '' !== $row['code'] ) {
+				$script = ( '' !== $row['src'] ? '<script src="' . $row['src'] . '"></script>' . "\n" : '' ) . $row['code'];
+			}
+			$name = $base . '[' . $i . ']';
+			$id   = 'lc-s-' . $i;
+			?>
+		<tr>
+			<th scope="row"><label for="<?php echo esc_attr( $id ); ?>-name"><?php echo '' === $row['name'] ? 'Novo serviço' : esc_html( $row['name'] ); ?></label></th>
+			<td>
+				<p><input id="<?php echo esc_attr( $id ); ?>-name" type="text" class="regular-text" name="<?php echo esc_attr( $name . '[name]' ); ?>" value="<?php echo esc_attr( $row['name'] ); ?>" placeholder="Nome do serviço (ex.: Hotjar)">
+				<select name="<?php echo esc_attr( $name . '[category]' ); ?>" aria-label="Categoria">
+					<?php foreach ( array_merge( array( 'necessary' ), Lets_Cookies_Settings::CATEGORIES ) as $cat ) : ?>
+						<option value="<?php echo esc_attr( $cat ); ?>" <?php selected( $row['category'], $cat ); ?>><?php echo esc_html( $labels[ $cat ] ); ?></option>
+					<?php endforeach; ?>
+				</select>
+				<input type="text" class="regular-text" name="<?php echo esc_attr( $name . '[provider]' ); ?>" value="<?php echo esc_attr( $row['provider'] ); ?>" placeholder="Empresa responsável (ex.: Hotjar Ltd.)" aria-label="Empresa responsável"></p>
+				<p><label for="<?php echo esc_attr( $id ); ?>-cookies">Cookies, um por linha: <code>nome | finalidade | prazo | finalidade em inglês (opcional)</code></label><br>
+				<textarea id="<?php echo esc_attr( $id ); ?>-cookies" class="large-text code" rows="3" name="<?php echo esc_attr( $name . '[cookies]' ); ?>" placeholder="_hjSessionUser_123 | Identifica o visitante entre as visitas. | 1 ano"><?php echo esc_textarea( implode( "\n", $cookies ) ); ?></textarea></p>
+				<?php if ( $can_code ) : ?>
+				<p><label for="<?php echo esc_attr( $id ); ?>-script">Script (opcional): endereço <code>https://…</code> ou o código fornecido pela ferramenta</label><br>
+				<textarea id="<?php echo esc_attr( $id ); ?>-script" class="large-text code" rows="3" name="<?php echo esc_attr( $name . '[script]' ); ?>"><?php echo esc_textarea( $script ); ?></textarea>
+				<span class="description">Só roda depois do consentimento da categoria. Em Necessários, o script é ignorado: o serviço só aparece na lista.</span></p>
+				<?php elseif ( '' !== $script ) : ?>
+				<p class="description">Este serviço tem um script, que só um administrador pode ver ou alterar.</p>
+				<?php endif; ?>
+			</td>
+		</tr>
+			<?php
+		endforeach;
 	}
 
 	private static function render_log() {

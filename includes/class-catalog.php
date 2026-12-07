@@ -36,6 +36,11 @@ class Lets_Cookies_Catalog {
 					array( '_ga_<ID>', 'Google', 'Mantém o estado da sessão.', '2 anos' ),
 				),
 			),
+			'gtm'          => array(
+				'name'     => 'Google Tag Manager',
+				'category' => 'analytics',
+				'cookies'  => array(),
+			),
 			'clarity'      => array(
 				'name'     => 'Microsoft Clarity',
 				'category' => 'analytics',
@@ -52,6 +57,14 @@ class Lets_Cookies_Catalog {
 				'cookies'  => array(
 					array( '__trf.src', 'RD Station', 'Registra a origem da visita para a automação de marketing.', '1 ano', true ),
 					array( 'rdtrk', 'RD Station', 'Associa as visitas a um contato da base de marketing.', '1 ano', true ),
+				),
+			),
+			'google_ads'   => array(
+				'name'     => 'Google Ads',
+				'category' => 'marketing',
+				'cookies'  => array(
+					array( '_gcl_au', 'Google', 'Mede as conversões dos anúncios do Google Ads.', '3 meses' ),
+					array( 'IDE', 'Google (doubleclick.net)', 'Exibe anúncios do Google a quem visitou o site e mede os resultados.', '1 ano', true ),
 				),
 			),
 			'meta'         => array(
@@ -135,9 +148,26 @@ class Lets_Cookies_Catalog {
 			}
 		}
 
+		// O cookie de sessão do GA4 leva o ID da propriedade: _ga_<ID> vira _ga_ABC123.
+		if ( isset( $active['ga4'] ) ) {
+			foreach ( $active['ga4']['cookies'] as $i => $cookie ) {
+				if ( '_ga_<ID>' === $cookie[0] ) {
+					$active['ga4']['cookies'][ $i ][0] = '_ga_' . substr( $settings['integrations']['ga4'], 2 );
+				}
+			}
+		}
+
 		if ( in_array( 'embedded', $enabled, true ) ) {
-			foreach ( array( 'youtube', 'vimeo', 'spotify', 'soundcloud', 'googlemaps' ) as $key ) {
-				$active[ $key ] = $all[ $key ];
+			foreach ( (array) $settings['embed_providers'] as $key ) {
+				if ( isset( $all[ $key ] ) ) {
+					$active[ $key ] = $all[ $key ];
+				}
+			}
+		}
+
+		foreach ( self::custom_services() as $key => $service ) {
+			if ( 'necessary' === $service['category'] || in_array( $service['category'], $enabled, true ) ) {
+				$active[ $key ] = $service;
 			}
 		}
 
@@ -146,6 +176,31 @@ class Lets_Cookies_Catalog {
 		 * de vídeo que o site não usa).
 		 */
 		return apply_filters( 'lets_cookies_active_services', $active );
+	}
+
+	/**
+	 * Serviços cadastrados no painel, no mesmo formato do catálogo.
+	 *
+	 * @return array<string,array>
+	 */
+	public static function custom_services() {
+		$settings = Lets_Cookies_Settings::get();
+		$out      = array();
+		foreach ( (array) $settings['custom_services'] as $i => $row ) {
+			$cookies = array();
+			foreach ( (array) $row['cookies'] as $c ) {
+				$cookies[] = array( $c[0], $row['provider'], $c[1], $c[2], false, isset( $c[3] ) ? $c[3] : '' );
+			}
+			$out[ 'custom_' . ( $i + 1 ) ] = array(
+				'name'     => $row['name'],
+				'category' => $row['category'],
+				'cookies'  => $cookies,
+				'src'      => isset( $row['src'] ) ? $row['src'] : '',
+				'code'     => isset( $row['code'] ) ? $row['code'] : '',
+				'custom'   => true,
+			);
+		}
+		return $out;
 	}
 
 	/**
@@ -164,6 +219,9 @@ class Lets_Cookies_Catalog {
 					'duration' => $cookie[3],
 					'service'  => $service['name'],
 				);
+				if ( ! empty( $cookie[5] ) ) {
+					$grouped[ $service['category'] ][ count( $grouped[ $service['category'] ] ) - 1 ]['purpose_en'] = $cookie[5];
+				}
 			}
 		}
 		return $grouped;

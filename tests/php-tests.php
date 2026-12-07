@@ -18,6 +18,7 @@ function get_transient($k){return $GLOBALS['transients'][$k] ?? false;} function
 function is_wp_error($e){return $e instanceof WP_Error;}
 class WP_Error{public $code;public function __construct($c,$m='',$d=array()){$this->code=$c;}}
 function wp_parse_args($a,$d){return array_merge($d,$a);}
+if(!function_exists('wp_json_encode')){function wp_json_encode($v){return json_encode($v);}} if(!function_exists('rest_url')){function rest_url($p=''){return 'https://site.test/wp-json/'.$p;}}
 require dirname(__DIR__) . '/includes/class-settings.php';
 require dirname(__DIR__) . '/includes/class-catalog.php';
 require dirname(__DIR__) . '/includes/class-consent-log.php';
@@ -136,6 +137,61 @@ $san3=Lets_Cookies_Settings::sanitize(array('texts_en'=>array('title'=>'Privacy 
 ok($san3['texts_en']['title']==='Privacy at BVZ' && $san3['texts_en']['accept_all']==='Accept all', 'textos em inglês salvos; vazio volta ao padrão');
 $GLOBALS['lc_lang']='pt';
 ok(Lets_Cookies_Settings::texts()['title']==='Sua privacidade', 'de volta ao português');
+
+echo "Serviços e cookies pelo painel (0.2.0)\n";
+$GLOBALS['opts']['lets_cookies_settings'] = array();
+$in = array(
+  'enabled_categories'=>array('analytics','embedded','marketing'),
+  'integrations'=>array('ga4'=>'g-dyy4v2fx18','gtm'=>'gtm-mqljsc9','google_ads'=>'aw-17418150135','rdstation'=>''),
+  'embed_providers_sent'=>'1','embed_providers'=>array('youtube','x-falso'),
+  'custom_services'=>array(
+    array('name'=>'Hotjar','category'=>'analytics','provider'=>'Hotjar Ltd.','cookies'=>"_hjSessionUser_1 | Identifica o visitante entre visitas. | 1 ano | Identifies the visitor across visits.\n\n_hjSession_1 | Une as páginas da sessão. | 30 minutos",'script'=>'<!-- Hotjar --><script>(function(h){h.hj=1;})(window);</script>'),
+    array('name'=>'Widget','category'=>'marketing','provider'=>'','cookies'=>'','script'=>'https://cdn.exemplo.com/w.js'),
+    array('name'=>'  ','category'=>'analytics','cookies'=>'x | y | z'),
+    array('name'=>'Mal','category'=>'analytics','script'=>'<script src="https://a.com/a.js"></script><script>alert("</script><img src=x>")</script>'),
+  ),
+);
+$san = Lets_Cookies_Settings::sanitize($in);
+ok($san['integrations']['gtm']==='GTM-MQLJSC9' && $san['integrations']['google_ads']==='AW-17418150135', 'IDs do Tag Manager e do Google Ads validados e em maiúsculas');
+ok($san['embed_providers']===array('youtube'), 'só provedores conhecidos ficam marcados');
+ok(count($san['custom_services'])===3, 'linha sem nome é descartada');
+$hj=$san['custom_services'][0];
+ok(count($hj['cookies'])===2 && $hj['cookies'][1][2]==='30 minutos' && $hj['cookies'][0][3]==='Identifies the visitor across visits.', 'cookies lidos linha a linha, com finalidade em inglês opcional');
+ok($hj['src']==='' && strpos($hj['code'],'h.hj=1')!==false && strpos($hj['code'],'<script')===false, 'código colado com a tag <script> é limpo');
+ok($san['custom_services'][1]['src']==='https://cdn.exemplo.com/w.js' && $san['custom_services'][1]['provider']==='Widget', 'endereço de script aceito; sem empresa, usa o nome');
+$mal=$san['custom_services'][2];
+ok($mal['src']==='https://a.com/a.js' && stripos($mal['code'],'</script')===false, 'código não consegue fechar a tag <script>');
+$again = Lets_Cookies_Settings::sanitize($san);
+ok($again['custom_services']===$san['custom_services'], 'sanitizar duas vezes não estraga os serviços (o WordPress faz isso ao criar a opção)');
+$GLOBALS['opts']['lets_cookies_settings'] = $san;
+$keep = Lets_Cookies_Settings::sanitize(array('enabled_categories'=>array('analytics')));
+ok(count($keep['custom_services'])===3 && $keep['embed_providers']===array('youtube'), 'salvar outra aba não apaga serviços nem provedores');
+
+$GLOBALS['opts']['lets_cookies_settings'] = $san;
+$act = Lets_Cookies_Catalog::active_services();
+ok(isset($act['gtm'],$act['google_ads'],$act['youtube']) && !isset($act['vimeo']) && !isset($act['spotify']), 'painel lista Tag Manager, Google Ads e só o YouTube entre os vídeos');
+$gaNames = array_column($act['ga4']['cookies'], 0);
+ok(in_array('_ga_DYY4V2FX18',$gaNames,true) && !in_array('_ga_<ID>',$gaNames,true), 'cookie _ga_<ID> mostra o ID real da propriedade');
+ok(isset($act['custom_1']) && $act['custom_1']['name']==='Hotjar', 'serviço cadastrado aparece entre os ativos');
+$by = Lets_Cookies_Catalog::cookies_by_category();
+$names = array_column($by['analytics'],'name');
+ok(in_array('_hjSession_1',$names,true), 'cookies do serviço cadastrado entram na categoria');
+ok(in_array('_gcl_au',array_column($by['marketing'],'name'),true), 'cookie do Google Ads listado em Marketing');
+ob_start(); Lets_Cookies_Frontend::integration_scripts(); $scripts = ob_get_clean();
+ok(strpos($scripts,'data-lets-service="gtm"')!==false && strpos($scripts,"'GTM-MQLJSC9'")===false && strpos($scripts,'"GTM-MQLJSC9"')!==false, 'Tag Manager sai bloqueado em Analíticos');
+ok(preg_match('#data-lets-category="marketing" data-lets-service="google_ads" data-lets-src="https://www.googletagmanager.com/gtag/js\?id=AW-17418150135"#',$scripts)===1, 'Google Ads sai bloqueado em Marketing');
+ok(strpos($scripts,'data-lets-service="custom_1">(function(h){h.hj=1;})(window);</script>')!==false, 'script do serviço cadastrado sai bloqueado na categoria dele');
+ok(substr_count($scripts,'data-lets-service="custom_3"')===2, 'endereço e código do mesmo serviço saem em duas tags');
+ok(strpos($scripts,'type="text/javascript"')===false && substr_count($scripts,'<script ')===substr_count($scripts,'type="text/plain"'), 'nenhum script sai executável antes do consentimento');
+$GLOBALS['lc_lang']='en';
+$cfg = Lets_Cookies_Frontend::config();
+$an = $cfg['categories'][1]['cookies'];
+$hjEn = array_values(array_filter($an, function($c){return $c['name']==='_hjSessionUser_1';}))[0];
+ok($hjEn['purpose']==='Identifies the visitor across visits.' && $hjEn['duration']==='1 year' && !isset($hjEn['purpose_en']), 'em inglês usa a finalidade cadastrada');
+$GLOBALS['lc_lang']='pt';
+$cfg = Lets_Cookies_Frontend::config();
+$hjPt = array_values(array_filter($cfg['categories'][1]['cookies'], function($c){return $c['name']==='_hjSessionUser_1';}))[0];
+ok($hjPt['purpose']==='Identifica o visitante entre visitas.' && !isset($hjPt['purpose_en']), 'em português, sem o campo em inglês');
 
 echo $fail ? "\n$fail FALHA(S)\n" : "\nTodos os testes passaram\n";
 exit($fail?1:0);

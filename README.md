@@ -2,7 +2,7 @@
 
 Plugin WordPress de banner de cookies e registro de consentimento (LGPD) da Lets Marketing.
 
-**Status:** protótipo `0.1.8`, para testes em homologação. Não usar em produção antes do piloto e da revisão jurídica.
+**Status:** protótipo `0.2.0`, para testes em homologação. Não usar em produção antes do piloto e da revisão jurídica.
 
 ## Princípios
 
@@ -17,8 +17,9 @@ Os requisitos vêm do *Guia Orientativo Cookies e Proteção de Dados Pessoais* 
 
 - Banner de 1º nível (Rejeitar / Personalizar / Aceitar) e painel de 2º nível com uma chave por categoria, desligada por padrão.
 - Categorias: Necessários (sempre ativos), Analíticos, Conteúdo incorporado e Marketing, ativadas por site.
-- Integrações GA4, Microsoft Clarity, RD Station, Meta Pixel e LinkedIn Insight: os scripts saem como `type="text/plain"` e só rodam após o consentimento da categoria.
-- Google Consent Mode v2 (tudo negado por padrão) e API de consentimento do Clarity.
+- Integrações GA4, Google Tag Manager, Microsoft Clarity, RD Station, Google Ads, Meta Pixel e LinkedIn Insight: os scripts saem como `type="text/plain"` e só rodam após o consentimento da categoria.
+- Google Consent Mode v2 (tudo negado por padrão) e API de consentimento do Clarity. A cada escolha, o evento `lets_cookies_consent` vai para o dataLayer, para gatilhos do Tag Manager.
+- Aba Serviços e cookies: cadastro de outras ferramentas (nome, categoria, empresa, cookies e script) e escolha dos provedores de vídeo/mapa usados no site, sem código no tema.
 - Iframes de YouTube (trocado por youtube-nocookie), Vimeo, Spotify e Google Maps no conteúdo viram um aviso com o botão "Carregar conteúdo".
 - Registro de consentimento em tabela própria: ID aleatório, data UTC, versão da política, escolha por categoria, IP truncado em HMAC e hash encadeado. Exportação CSV e limpeza automática pelo prazo configurado.
 - Versão da política: ao aumentar o número, o banner volta a pedir consentimento a todos.

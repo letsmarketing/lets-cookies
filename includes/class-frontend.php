@@ -57,6 +57,12 @@ gtag('consent', 'default', {ad_storage:'denied', ad_user_data:'denied', ad_perso
 			$out .= Lets_Cookies_Blocker::script( 'analytics', "gtag('js', new Date());gtag('config', " . wp_json_encode( $id ) . ');', '', 'ga4' );
 		}
 
+		if ( '' !== $ids['gtm'] && in_array( 'analytics', $enabled, true ) ) {
+			// O contêiner só carrega com Analíticos autorizados; as tags de anúncio dentro dele seguem o Consent Mode (ad_storage).
+			$code = "(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer'," . wp_json_encode( $ids['gtm'] ) . ');';
+			$out .= Lets_Cookies_Blocker::script( 'analytics', $code, '', 'gtm' );
+		}
+
 		if ( '' !== $ids['clarity'] && in_array( 'analytics', $enabled, true ) ) {
 			$code = '(function(c,l,a,r,i,t,y){c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})(window,document,"clarity","script",' . wp_json_encode( $ids['clarity'] ) . ');';
 			$out .= Lets_Cookies_Blocker::script( 'analytics', $code, '', 'clarity' );
@@ -64,6 +70,12 @@ gtag('consent', 'default', {ad_storage:'denied', ad_user_data:'denied', ad_perso
 
 		if ( '' !== $ids['rdstation'] && in_array( 'marketing', $enabled, true ) ) {
 			$out .= Lets_Cookies_Blocker::script( 'marketing', '', 'https://d335luupugsy2.cloudfront.net/js/loader-scripts/' . rawurlencode( $ids['rdstation'] ) . '-loader.js', 'rdstation' );
+		}
+
+		if ( '' !== $ids['google_ads'] && in_array( 'marketing', $enabled, true ) ) {
+			$id   = $ids['google_ads'];
+			$out .= Lets_Cookies_Blocker::script( 'marketing', '', 'https://www.googletagmanager.com/gtag/js?id=' . rawurlencode( $id ), 'google_ads' );
+			$out .= Lets_Cookies_Blocker::script( 'marketing', "gtag('js', new Date());gtag('config', " . wp_json_encode( $id ) . ');', '', 'google_ads' );
 		}
 
 		if ( '' !== $ids['meta'] && in_array( 'marketing', $enabled, true ) ) {
@@ -74,6 +86,19 @@ gtag('consent', 'default', {ad_storage:'denied', ad_user_data:'denied', ad_perso
 		if ( '' !== $ids['linkedin'] && in_array( 'marketing', $enabled, true ) ) {
 			$code = 'window._linkedin_partner_id=' . wp_json_encode( $ids['linkedin'] ) . ';window._linkedin_data_partner_ids=window._linkedin_data_partner_ids||[];window._linkedin_data_partner_ids.push(window._linkedin_partner_id);(function(l){if(!l){window.lintrk=function(a,b){window.lintrk.q.push([a,b])};window.lintrk.q=[]}var s=document.getElementsByTagName("script")[0];var b=document.createElement("script");b.type="text/javascript";b.async=true;b.src="https://snap.licdn.com/li.lms-analytics/insight.min.js";s.parentNode.insertBefore(b,s);})(window.lintrk);';
 			$out .= Lets_Cookies_Blocker::script( 'marketing', $code, '', 'linkedin' );
+		}
+
+		// Serviços cadastrados no painel (código salvo só por administradores).
+		foreach ( Lets_Cookies_Catalog::custom_services() as $key => $service ) {
+			if ( 'necessary' === $service['category'] || ! in_array( $service['category'], $enabled, true ) ) {
+				continue;
+			}
+			if ( '' !== $service['src'] ) {
+				$out .= Lets_Cookies_Blocker::script( $service['category'], '', $service['src'], $key );
+			}
+			if ( '' !== $service['code'] ) {
+				$out .= Lets_Cookies_Blocker::script( $service['category'], $service['code'], '', $key );
+			}
 		}
 
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- montado acima com valores escapados/validados.
@@ -117,7 +142,7 @@ gtag('consent', 'default', {ad_storage:'denied', ad_user_data:'denied', ad_perso
 				'label'       => $labels[ $cat ],
 				'description' => $texts[ 'cat_' . $cat ],
 				'required'    => 'necessary' === $cat,
-				'cookies'     => isset( $cookies[ $cat ] ) ? ( 'en' === $lang ? array_map( array( 'Lets_Cookies_Settings', 'translate_cookie' ), $cookies[ $cat ] ) : $cookies[ $cat ] ) : array(),
+				'cookies'     => isset( $cookies[ $cat ] ) ? array_map( 'en' === $lang ? array( 'Lets_Cookies_Settings', 'translate_cookie' ) : array( __CLASS__, 'without_en' ), $cookies[ $cat ] ) : array(),
 			);
 		}
 
@@ -137,6 +162,17 @@ gtag('consent', 'default', {ad_storage:'denied', ad_user_data:'denied', ad_perso
 			'clickToLoad'  => (bool) apply_filters( 'lets_cookies_click_to_load', ! empty( $settings['click_to_load'] ) ),
 			'browserLinks' => self::browser_links(),
 		);
+	}
+
+	/**
+	 * Tira a finalidade em inglês dos cookies mostrados em português.
+	 *
+	 * @param array $cookie Cookie.
+	 * @return array
+	 */
+	public static function without_en( $cookie ) {
+		unset( $cookie['purpose_en'] );
+		return $cookie;
 	}
 
 	/**

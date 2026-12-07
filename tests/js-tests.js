@@ -140,6 +140,8 @@ await new Promise(r => setTimeout(r, 400));
   click(w4, q(w4, '.lets-ck-banner button[data-lets-action="accept"]'));
   const a = w4.__posts[0].body;
   ok(a.action === 'accept_all' && a.choices.analytics && a.choices.embedded && !a.choices.marketing, 'aceitar todos só aceita categorias ativas no site');
+  const ev = (w4.dataLayer || []).filter(e => e && e.event === 'lets_cookies_consent').pop();
+  ok(ev && ev.lets_cookies.analytics === true && ev.lets_cookies.marketing === false, 'escolha enviada ao dataLayer para gatilhos do Tag Manager');
 
   console.log('Versão em inglês');
   let w8 = await page(null, { config: { lang: 'en', ui: { close: 'Close', view_cookies: 'View cookies', col_cookie: 'Cookie', col_provider: 'Provider', col_purpose: 'Purpose', col_duration: 'Duration' } } });

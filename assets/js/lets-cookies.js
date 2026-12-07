@@ -102,6 +102,9 @@
 				functionality_storage: g(granted('embedded'))
 			});
 		}
+		/* Evento para gatilhos do Tag Manager. */
+		window.dataLayer = window.dataLayer || [];
+		window.dataLayer.push({ event: 'lets_cookies_consent', lets_cookies: { analytics: granted('analytics'), embedded: granted('embedded'), marketing: granted('marketing') } });
 	}
 
 	/* O Clarity só existe depois que o script é ativado, por isso vem depois. */
