@@ -274,5 +274,11 @@ ok(strpos(Lets_Cookies_Shortcodes::preferences(''),'>Cookie preferences</a>')!==
 $GLOBALS['lc_lang']='pt';
 ok(strpos(Lets_Cookies_Shortcodes::preferences(array('texto'=>'Cookies')),'class="lets-cookies-open">Cookies</a>')!==false, 'texto do link de preferências personalizável');
 
+echo "Link sem editar o tema (0.5.0)\n";
+ok(strpos(lets_cookies_preferences_link(),'href="#lets-cookies" class="lets-cookies-open">Preferências de cookies</a>')!==false, 'função para o tema gera o link no idioma da página');
+ok(Lets_Cookies_Links::editor_js()!=='' && strpos(Lets_Cookies_Links::editor_js(),"registerBlockType('lets-cookies/tabela'")!==false, 'blocos de preferências e tabela registrados no editor');
+ob_start(); Lets_Cookies_Links::render_menu_box(); $mb = ob_get_clean();
+ok(strpos($mb,'name="menu-item[-1][menu-item-url]" value="#lets-cookies"')!==false && strpos($mb,'value="lets-cookies-open"')!==false && strpos($mb,'[:pt]Preferências de cookies[:en]Cookie preferences[:]')!==false, 'item de menu pronto, bilíngue no qTranslate');
+
 echo $fail ? "\n$fail FALHA(S)\n" : "\nTodos os testes passaram\n";
 exit($fail?1:0);

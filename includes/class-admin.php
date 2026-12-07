@@ -175,7 +175,7 @@ class Lets_Cookies_Admin {
 					<tr>
 						<th scope="row">Botão flutuante</th>
 						<td><label><input type="checkbox" name="<?php echo esc_attr( self::field_name( 'show_floating' ) ); ?>" value="1" <?php checked( $s['show_floating'], 1 ); ?>> Mostrar botão para reabrir as preferências</label>
-						<p class="description">Se desligar, coloque o shortcode [lets_cookies_preferences] ou um link para #lets-cookies no rodapé.</p></td>
+						<p class="description">Se desligar, ponha o link no rodapé sem mexer no tema: item "Preferências de cookies" em Aparência &gt; Menus (caixa Lets Cookies), bloco "Preferências de cookies" ou shortcode <code>[lets_cookies_preferencias]</code>. No código do tema: <code>lets_cookies_preferences_link()</code>.</p></td>
 					</tr>
 					<tr>
 						<th scope="row">Conteúdo incorporado</th>

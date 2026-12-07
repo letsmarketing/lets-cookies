@@ -163,6 +163,11 @@ await new Promise(r => setTimeout(r, 400));
   ok(mod && mod.type === 'module' && mod.async === false && mod.src === 'https://snap.licdn.com/x.js', 'script module volta como module e mantém a ordem (sem async)');
   ok(as && as.async === true, 'script com async no original continua async');
 
+  console.log('Link do menu');
+  let w11 = await page('lets_cookies_consent=' + encodeURIComponent(JSON.stringify({ v: 2, id: 'a', c: { analytics: false, embedded: false }, t: Date.now(), l: 1 })), { extra: '<ul><li class="menu-item lets-cookies-open"><a id="mi" href="https://site.test/en/#lets-cookies">Cookie preferences</a></li></ul>' });
+  click(w11, q(w11, '#mi'));
+  ok(!q(w11, '.lets-ck-overlay').hidden, 'item de menu (classe no <li>, endereço absoluto) abre as preferências');
+
   console.log(fail ? `\n${fail} FALHA(S)` : '\nTodos os testes passaram');
   process.exit(fail ? 1 : 0);
 }

@@ -467,7 +467,7 @@
 			return;
 		}
 		// Links "Preferências de cookies" em qualquer lugar do site.
-		var opener = t.closest('.lets-cookies-open, a[href="#lets-cookies"], a[href="#preferencias-de-cookies"]');
+		var opener = t.closest('.lets-cookies-open, a[href$="#lets-cookies"], a[href$="#preferencias-de-cookies"]');
 		if (opener) {
 			e.preventDefault();
 			openPrefs();
