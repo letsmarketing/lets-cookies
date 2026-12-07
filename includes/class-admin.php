@@ -182,6 +182,11 @@ class Lets_Cookies_Admin {
 						<td><label><input type="checkbox" name="<?php echo esc_attr( self::field_name( 'click_to_load' ) ); ?>" value="1" <?php checked( $s['click_to_load'], 1 ); ?>> Carregar vídeos, mapas e podcasts só quando o visitante clicar</label>
 						<p class="description">Mesmo depois do consentimento, cada conteúdo espera o clique do visitante. Se desligar, os conteúdos carregam sozinhos para quem já autorizou a categoria.</p></td>
 					</tr>
+					<tr>
+						<th scope="row">Scripts de outros plugins e do tema</th>
+						<td><label><input type="checkbox" name="<?php echo esc_attr( self::field_name( 'page_blocking' ) ); ?>" value="1" <?php checked( $s['page_blocking'], 1 ); ?>> Bloquear ferramentas conhecidas em toda a página até o consentimento</label>
+						<p class="description">Pega o que o tema ou outros plugins carregam por conta própria (Site Kit, plugin do RD Station, YouTube, AddToAny, Hotjar, pixels do Meta e do LinkedIn). O que for encontrado aparece na aba <a href="<?php echo esc_url( self::page_url( 'servicos' ) ); ?>">Serviços e cookies</a>. Um script que não deve ser bloqueado pode levar o atributo <code>data-lets-ignore</code>.</p></td>
+					</tr>
 					<?php foreach ( array( 'color_primary' => 'Cor principal', 'color_button_text' => 'Cor do texto dos botões', 'color_text' => 'Cor do texto', 'color_background' => 'Cor de fundo' ) as $key => $label ) : ?>
 					<tr>
 						<th scope="row"><label for="lc-<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $label ); ?></label></th>
@@ -301,6 +306,9 @@ class Lets_Cookies_Admin {
 			if ( $s['click_to_load'] ) {
 				$out[] = array( $name . '[click_to_load]', '1' );
 			}
+			if ( $s['page_blocking'] ) {
+				$out[] = array( $name . '[page_blocking]', '1' );
+			}
 		}
 		if ( 'textos' !== $tab ) {
 			foreach ( $s['texts'] as $key => $value ) {
@@ -335,7 +343,29 @@ class Lets_Cookies_Admin {
 		$rows[]    = array();
 		$can_code  = current_user_can( 'unfiltered_html' );
 		$base      = self::field_name( 'custom_services' );
+		$detected = Lets_Cookies_Page_Blocker::detected();
+		$enabled  = Lets_Cookies_Settings::enabled_categories();
 		?>
+		<tr>
+			<th scope="row">Encontrados no site</th>
+			<td>
+			<?php if ( ! $s['page_blocking'] ) : ?>
+				<p>O bloqueio na página inteira está desligado (aba Geral).</p>
+			<?php elseif ( ! $detected ) : ?>
+				<p>Nenhuma ferramenta de outro plugin ou do tema encontrada nos últimos 30 dias. A lista se atualiza conforme as páginas são visitadas.</p>
+			<?php else : ?>
+				<ul style="margin:0">
+				<?php foreach ( $detected as $key => $info ) : ?>
+					<li><strong><?php echo esc_html( isset( $catalog[ $key ] ) ? $catalog[ $key ]['name'] : $key ); ?></strong>: bloqueado até o consentimento de <?php echo esc_html( $labels[ $info['category'] ] ); ?>. Visto em <?php echo esc_html( wp_date( 'd/m/Y', $info['seen'] ) ); ?>.
+					<?php if ( ! in_array( $info['category'], $enabled, true ) ) : ?>
+						<br><strong style="color:#b32d2e">A categoria <?php echo esc_html( $labels[ $info['category'] ] ); ?> está desligada: este serviço nunca vai rodar. Ligue a categoria na aba Geral ou retire o serviço do site.</strong>
+					<?php endif; ?></li>
+				<?php endforeach; ?>
+				</ul>
+				<p class="description">Os cookies desses serviços entram sozinhos na lista do painel e da política.</p>
+			<?php endif; ?>
+			</td>
+		</tr>
 		<tr>
 			<th scope="row">Conteúdo incorporado usado no site</th>
 			<td>

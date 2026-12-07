@@ -23,6 +23,7 @@ function page(cookie, opts = {}) {
     <div class="lets-ck-embed" data-lets-category="embedded"><template><iframe data-lets-src="https://www.youtube-nocookie.com/embed/x"></iframe></template><div class="lets-ck-embed__box"><button type="button" class="lets-ck-embed__btn">Carregar</button></div></div>
     <div class="lets-ck-embed" id="embed2" data-lets-category="embedded"><template><iframe data-lets-src="https://www.youtube-nocookie.com/embed/y"></iframe></template><div class="lets-ck-embed__box"><button type="button" class="lets-ck-embed__btn">Carregar</button></div></div>
     <a href="#lets-cookies" id="footer-link">Preferências de cookies</a>
+    ${opts.extra || ''}
   </body></html>`;
   const vc = new VirtualConsole();
   let holder = {};
@@ -153,6 +154,14 @@ await new Promise(r => setTimeout(r, 400));
   let w9 = await page();
   click(w9, q(w9, '.lets-ck-banner button[data-lets-action="customize"]'));
   ok([...w9.document.querySelectorAll('.lets-ck-overlay th')].map(t => t.textContent).join('|') === 'Cookie|Provedor|Finalidade|Prazo', 'sem cfg.ui, continua em português');
+
+  console.log('Scripts de outros plugins liberados');
+  let w10 = await page(null, { extra: '<script type="text/plain" data-lets-category="analytics" data-lets-service="linkedin" data-lets-type="module" id="mod" data-lets-src="https://snap.licdn.com/x.js"></script><script type="text/plain" data-lets-category="analytics" data-lets-service="addtoany" async id="as" data-lets-src="https://static.addtoany.com/menu/page.js"></script>' });
+  click(w10, q(w10, '.lets-ck-banner button[data-lets-action="accept"]'));
+  const mod = [...w10.document.querySelectorAll('script#mod')].find(x => x.type !== 'text/plain');
+  const as = [...w10.document.querySelectorAll('script#as')].find(x => x.type !== 'text/plain');
+  ok(mod && mod.type === 'module' && mod.async === false && mod.src === 'https://snap.licdn.com/x.js', 'script module volta como module e mantém a ordem (sem async)');
+  ok(as && as.async === true, 'script com async no original continua async');
 
   console.log(fail ? `\n${fail} FALHA(S)` : '\nTodos os testes passaram');
   process.exit(fail ? 1 : 0);

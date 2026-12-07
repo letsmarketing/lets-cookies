@@ -67,6 +67,39 @@ class Lets_Cookies_Catalog {
 					array( 'IDE', 'Google (doubleclick.net)', 'Exibe anúncios do Google a quem visitou o site e mede os resultados.', '1 ano', true ),
 				),
 			),
+			'hotjar'       => array(
+				'name'     => 'Hotjar',
+				'category' => 'analytics',
+				'cookies'  => array(
+					array( '_hjSessionUser_<ID>', 'Hotjar', 'Identifica o visitante entre as visitas para medir o uso do site.', '1 ano', true ),
+					array( '_hjSession_<ID>', 'Hotjar', 'Une as páginas vistas numa mesma sessão.', '30 minutos', true ),
+				),
+			),
+			'tiktok'       => array(
+				'name'     => 'TikTok Pixel',
+				'category' => 'marketing',
+				'cookies'  => array(
+					array( '_ttp', 'TikTok', 'Mede campanhas e permite anúncios no TikTok.', '13 meses', true ),
+				),
+			),
+			'bing'         => array(
+				'name'     => 'Microsoft Advertising (Bing)',
+				'category' => 'marketing',
+				'cookies'  => array(
+					array( '_uetsid', 'Microsoft', 'Mede conversões de anúncios da Microsoft na sessão.', '1 dia', true ),
+					array( '_uetvid', 'Microsoft', 'Identifica o visitante para medir conversões de anúncios da Microsoft.', '13 meses', true ),
+				),
+			),
+			'addtoany'     => array(
+				'name'     => 'AddToAny (botões de compartilhar)',
+				'category' => 'embedded',
+				'cookies'  => array(),
+			),
+			'twitter'      => array(
+				'name'     => 'X (Twitter)',
+				'category' => 'embedded',
+				'cookies'  => array(),
+			),
 			'meta'         => array(
 				'name'     => 'Meta Pixel',
 				'category' => 'marketing',
@@ -160,6 +193,15 @@ class Lets_Cookies_Catalog {
 		if ( in_array( 'embedded', $enabled, true ) ) {
 			foreach ( (array) $settings['embed_providers'] as $key ) {
 				if ( isset( $all[ $key ] ) ) {
+					$active[ $key ] = $all[ $key ];
+				}
+			}
+		}
+
+		// Ferramentas que outros plugins ou o tema carregam, encontradas pelo bloqueio na página inteira.
+		if ( ! empty( $settings['page_blocking'] ) && class_exists( 'Lets_Cookies_Page_Blocker' ) ) {
+			foreach ( Lets_Cookies_Page_Blocker::detected() as $key => $info ) {
+				if ( isset( $all[ $key ] ) && ! isset( $active[ $key ] ) && in_array( $all[ $key ]['category'], $enabled, true ) ) {
 					$active[ $key ] = $all[ $key ];
 				}
 			}

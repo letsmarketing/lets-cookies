@@ -193,5 +193,67 @@ $cfg = Lets_Cookies_Frontend::config();
 $hjPt = array_values(array_filter($cfg['categories'][1]['cookies'], function($c){return $c['name']==='_hjSessionUser_1';}))[0];
 ok($hjPt['purpose']==='Identifica o visitante entre visitas.' && !isset($hjPt['purpose_en']), 'em português, sem o campo em inglês');
 
+echo "Bloqueio na página inteira (0.3.0)\n";
+$GLOBALS['opts']['lets_cookies_settings'] = array('enabled_categories'=>array('analytics','embedded'),'page_blocking'=>1);
+unset($GLOBALS['opts']['lets_cookies_detected']);
+$page = '<!doctype html><html><head>'
+ . '<script id="lets-cookies-consent-mode">window.dataLayer=[];gtag("consent","default",{});</script>'
+ . '<script type="text/javascript" async src="https://www.googletagmanager.com/gtag/js?id=GT-ABC123" id="google_gtagjs-js"></script>'
+ . '<script id="google_gtagjs-js-after">window.dataLayer = window.dataLayer || [];function gtag(){dataLayer.push(arguments);}gtag("js", new Date());gtag("config", "GT-ABC123");</script>'
+ . '<script src="https://www.youtube.com/iframe_api"></script>'
+ . '<script type="application/ld+json">{"x":"https://connect.facebook.net/"}</script>'
+ . '<script src="https://code.jquery.com/jquery.min.js"></script>'
+ . "<script>(function(w,d,s,l,i){j.src='https://www.googletagmanager.com/gtm.js?id='+i;})(window,document,'script','dataLayer','GTM-MQLJSC9');</script>"
+ . '<script id="lets-cookies-js-before">window.LetsCookiesConfig={"p":"Google (doubleclick.net)"};</script>'
+ . '<script data-lets-ignore src="https://static.hotjar.com/c/hotjar-1.js"></script>'
+ . '</head><body>'
+ . '<script src="https://d335luupugsy2.cloudfront.net/js/loader-scripts/abc-loader.js" type="text/javascript"></script>'
+ . "<script>!function(f,b,e,v){}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','123');</script>"
+ . '<noscript><img height="1" width="1" src="https://www.facebook.com/tr?id=123&ev=PageView"/></noscript>'
+ . '<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-X"></iframe></noscript>'
+ . '<noscript>Ative o JavaScript</noscript>'
+ . '<script async src="https://static.addtoany.com/menu/page.js"></script>'
+ . '<script type="module" src="https://snap.licdn.com/x.js"></script>'
+ . '<footer><iframe src="https://www.google.com/maps/embed?pb=1" width="600" height="450"></iframe></footer>'
+ . '</body></html>';
+$res = Lets_Cookies_Page_Blocker::filter($page);
+$cnt = function($needle) use ($res){ return substr_count($res,$needle); };
+ok(strpos($res,'<script id="lets-cookies-consent-mode">')!==false, 'script do Consent Mode do plugin fica intacto');
+ok(preg_match('#<script type="text/plain" data-lets-category="analytics" data-lets-service="ga4"[^>]*data-lets-src="https://www.googletagmanager.com/gtag/js\?id=GT-ABC123"#',$res)===1, 'gtag do Site Kit vira text/plain em Analíticos');
+ok(strpos($res,'async data-lets-src')!==false || preg_match('#data-lets-service="ga4" async#',$res)===1, 'atributo async é mantido');
+ok(preg_match('#data-lets-service="ga4" id="google_gtagjs-js-after">#',$res)===1, 'config inline do gtag (Site Kit) bloqueada em Analíticos');
+ok(preg_match('#data-lets-category="embedded" data-lets-service="youtube" data-lets-src="https://www.youtube.com/iframe_api"#',$res)===1, 'iframe_api do YouTube no tema bloqueado em Conteúdo incorporado');
+ok(strpos($res,'<script type="application/ld+json">')!==false, 'JSON-LD do Yoast não é mexido');
+ok(strpos($res,'<script src="https://code.jquery.com/jquery.min.js"></script>')!==false, 'biblioteca comum (jQuery) não é bloqueada');
+ok(preg_match('#data-lets-service="gtm">\(function\(w,d,s,l,i\)#',$res)===1, 'Tag Manager colado no tema bloqueado');
+ok(strpos($res,'<script id="lets-cookies-js-before">')!==false, 'configuração do próprio banner nunca é bloqueada');
+ok(strpos($res,'<script data-lets-ignore src="https://static.hotjar.com')!==false, 'data-lets-ignore deixa o script passar');
+ok(preg_match('#data-lets-category="marketing" data-lets-service="rdstation" data-lets-src="https://d335luupugsy2#',$res)===1 && strpos($res,'type="text/javascript"')===false, 'loader do RD Station bloqueado em Marketing, sem type duplicado');
+ok(preg_match('#data-lets-service="meta">!function#',$res)===1, 'pixel do Meta colado no tema bloqueado');
+ok(strpos($res,'facebook.com/tr')===false && strpos($res,'ns.html')===false, 'pixels em <noscript> removidos');
+ok(strpos($res,'<noscript>Ative o JavaScript</noscript>')!==false, '<noscript> comum fica');
+ok(preg_match('#data-lets-service="addtoany" async data-lets-src="https://static.addtoany.com#',$res)===1, 'AddToAny bloqueado');
+ok(preg_match('#data-lets-service="linkedin" data-lets-type="module" data-lets-src=#',$res)===1, 'script module guarda o tipo para ser liberado como module');
+ok(strpos($res,'lets-ck-embed')!==false && strpos($res,' src="https://www.google.com/maps')===false, 'mapa no rodapé do tema vira aviso');
+ok(Lets_Cookies_Page_Blocker::filter($res)===$res, 'aplicar duas vezes não muda nada');
+ok(substr_count($res,'<script')===substr_count($page,'<script'), 'nenhum script some ou se duplica');
+$det = Lets_Cookies_Page_Blocker::detected();
+ok($det===array(), 'filter() sozinho não grava nada');
+Lets_Cookies_Page_Blocker::finish($page);
+$det = Lets_Cookies_Page_Blocker::detected();
+ok(isset($det['ga4'],$det['gtm'],$det['rdstation'],$det['meta'],$det['youtube'],$det['addtoany'],$det['linkedin']) && !isset($det['hotjar']), 'serviços encontrados ficam registrados (menos o ignorado)');
+$act = Lets_Cookies_Catalog::active_services();
+ok(isset($act['ga4']) && isset($act['youtube']) && !isset($act['rdstation']), 'encontrados entram na lista se a categoria estiver ligada (Marketing desligado: RD fora)');
+$t0 = $GLOBALS['opts']['lets_cookies_detected']['ga4']['seen'];
+$GLOBALS['opts']['lets_cookies_detected']['ga4']['seen'] = $t0 - 100;
+Lets_Cookies_Page_Blocker::finish($page);
+ok($GLOBALS['opts']['lets_cookies_detected']['ga4']['seen'] === $t0 - 100, 'não regrava o banco a cada visita');
+ok(Lets_Cookies_Page_Blocker::finish('{"json":"<script src=\"https://connect.facebook.net\"></script>"}')==='{"json":"<script src=\"https://connect.facebook.net\"></script>"}', 'resposta que não é HTML passa intacta');
+$ads = Lets_Cookies_Page_Blocker::classify('', "gtag('config','AW-123');");
+ok($ads===array('google_ads','marketing'), 'gtag só com AW- vai para Marketing');
+$GLOBALS['lc_lang']='en';
+ok(Lets_Cookies_Settings::translate_cookie(array('name'=>'_hjSession_<ID>','provider'=>'Hotjar','purpose'=>'x','duration'=>'30 minutos'))['duration']==='30 minutes', 'prazo em minutos traduzido');
+$GLOBALS['lc_lang']='pt';
+
 echo $fail ? "\n$fail FALHA(S)\n" : "\nTodos os testes passaram\n";
 exit($fail?1:0);

@@ -80,10 +80,14 @@
 					s.setAttribute(a.name, a.value);
 				}
 			});
+			if (old.getAttribute('data-lets-type')) {
+				s.type = old.getAttribute('data-lets-type');
+			}
 			var src = old.getAttribute('data-lets-src');
 			if (src) {
+				/* Sem async/defer no original, mantém a ordem entre os scripts liberados. */
+				s.async = old.hasAttribute('async');
 				s.src = src;
-				s.async = true;
 			} else {
 				s.text = old.text;
 			}

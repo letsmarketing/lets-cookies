@@ -30,6 +30,7 @@ class Lets_Cookies_Settings {
 			'retention_days'     => 365,
 			'show_floating'      => 1,
 			'click_to_load'      => 1,
+			'page_blocking'      => 1,
 			'position'           => 'bottom-right',
 			'color_primary'      => '#55693c',
 			'color_text'         => '#1f1f1f',
@@ -204,6 +205,11 @@ class Lets_Cookies_Settings {
 				'_ga_*'                    => 'Keeps the session state.',
 				'_gid'                     => 'Distinguishes visitors to measure daily audience.',
 				'_gcl_au'                  => 'Measures Google Ads conversions.',
+				'_hjSessionUser_*'         => 'Identifies the visitor across visits to measure site usage.',
+				'_hjSession_*'             => 'Links the pages viewed in the same session.',
+				'_ttp'                     => 'Measures campaigns and enables ads on TikTok.',
+				'_uetsid'                  => 'Measures Microsoft ad conversions in the session.',
+				'_uetvid'                  => 'Identifies the visitor to measure Microsoft ad conversions.',
 				'IDE'                      => 'Shows Google ads to people who visited the site and measures the results.',
 				'_clck'                    => 'Stores the Clarity identifier and preferences for this site.',
 				'_clsk'                    => 'Links the pages viewed in the same session.',
@@ -229,8 +235,13 @@ class Lets_Cookies_Settings {
 			$cookie['purpose'] = $cookie['purpose_en'];
 		} elseif ( isset( $purposes[ $name ] ) ) {
 			$cookie['purpose'] = $purposes[ $name ];
-		} elseif ( 0 === strpos( $name, '_ga_' ) && isset( $purposes['_ga_*'] ) ) {
-			$cookie['purpose'] = $purposes['_ga_*'];
+		} else {
+			foreach ( $purposes as $pattern => $text ) {
+				if ( '*' === substr( $pattern, -1 ) && 0 === strpos( $name, substr( $pattern, 0, -1 ) ) ) {
+					$cookie['purpose'] = $text;
+					break;
+				}
+			}
 		}
 		unset( $cookie['purpose_en'] );
 		if ( 'Este site' === $cookie['provider'] ) {
@@ -336,6 +347,7 @@ class Lets_Cookies_Settings {
 		$out['retention_days'] = isset( $input['retention_days'] ) ? min( 3650, max( 30, absint( $input['retention_days'] ) ) ) : $current['retention_days'];
 		$out['show_floating']  = empty( $input['show_floating'] ) ? 0 : 1;
 		$out['click_to_load']  = empty( $input['click_to_load'] ) ? 0 : 1;
+		$out['page_blocking']  = empty( $input['page_blocking'] ) ? 0 : 1;
 		$out['position']       = ( isset( $input['position'] ) && in_array( $input['position'], array( 'bottom-right', 'bottom-left', 'bottom-bar' ), true ) ) ? $input['position'] : 'bottom-right';
 
 		foreach ( array( 'color_primary', 'color_text', 'color_background', 'color_button_text' ) as $key ) {

@@ -200,3 +200,256 @@ class Lets_Cookies_Blocker {
 		return '<script ' . $attrs . '>' . $code . '</script>' . "\n";
 	}
 }
+
+/**
+ * Bloqueio na página inteira: scripts e iframes de rastreamento que outros
+ * plugins ou o tema imprimem (Site Kit, plugin do RD Station, YouTube no
+ * header, AddToAny, pixels colados no tema) viram text/plain com a categoria
+ * certa e só rodam depois do consentimento.
+ *
+ * Fica neste arquivo para a atualização pelo editor de plugins do WordPress,
+ * que não cria arquivos novos.
+ */
+class Lets_Cookies_Page_Blocker {
+
+	const DETECTED = 'lets_cookies_detected';
+
+	/** Serviços encontrados na página atual. */
+	private static $found = array();
+
+	public static function init() {
+		add_action( 'template_redirect', array( __CLASS__, 'start' ), 0 );
+	}
+
+	/**
+	 * Liga o buffer só nas páginas do site (nada de painel, feed, REST ou AJAX).
+	 */
+	public static function start() {
+		$settings = Lets_Cookies_Settings::get();
+		if ( empty( $settings['page_blocking'] ) || is_admin() || is_feed() || ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) || ( function_exists( 'is_customize_preview' ) && is_customize_preview() ) ) {
+			return;
+		}
+		if ( ! apply_filters( 'lets_cookies_page_blocking', true ) ) {
+			return;
+		}
+		ob_start( array( __CLASS__, 'finish' ) );
+	}
+
+	/**
+	 * Callback do buffer.
+	 *
+	 * @param string $html Página.
+	 * @return string
+	 */
+	public static function finish( $html ) {
+		if ( ! self::is_html( $html ) ) {
+			return $html;
+		}
+		$out = self::filter( $html );
+		self::remember( self::$found );
+		return $out;
+	}
+
+	/**
+	 * Só mexe em respostas HTML.
+	 *
+	 * @param string $html Corpo da resposta.
+	 * @return bool
+	 */
+	private static function is_html( $html ) {
+		if ( function_exists( 'headers_list' ) ) {
+			foreach ( headers_list() as $header ) {
+				if ( 0 === stripos( $header, 'content-type:' ) && false === stripos( $header, 'text/html' ) ) {
+					return false;
+				}
+			}
+		}
+		return false !== stripos( $html, '<body' ) || false !== stripos( $html, '</head>' );
+	}
+
+	/**
+	 * Regras: trecho procurado no endereço ou no código => [serviço, categoria].
+	 * A primeira regra que bate decide.
+	 *
+	 * @return array<int,array{0:string,1:string,2:string,3:string}> [onde (src|code|any), trecho, serviço, categoria]
+	 */
+	public static function rules() {
+		$rules = array(
+			array( 'src', 'googletagmanager.com/gtag/js?id=AW-', 'google_ads', 'marketing' ),
+			array( 'src', 'googletagmanager.com/gtag/js', 'ga4', 'analytics' ),
+			array( 'src', 'googletagmanager.com/gtm.js', 'gtm', 'analytics' ),
+			array( 'code', 'googletagmanager.com/gtm.js', 'gtm', 'analytics' ),
+			array( 'any', 'google-analytics.com/analytics.js', 'ga4', 'analytics' ),
+			array( 'any', 'google-analytics.com/ga.js', 'ga4', 'analytics' ),
+			array( 'any', 'googleadservices.com', 'google_ads', 'marketing' ),
+			array( 'any', 'doubleclick.net', 'google_ads', 'marketing' ),
+			array( 'any', 'clarity.ms/tag', 'clarity', 'analytics' ),
+			array( 'any', 'static.hotjar.com', 'hotjar', 'analytics' ),
+			array( 'any', '/js/loader-scripts/', 'rdstation', 'marketing' ),
+			array( 'any', 'connect.facebook.net', 'meta', 'marketing' ),
+			array( 'code', 'fbq(', 'meta', 'marketing' ),
+			array( 'any', 'snap.licdn.com', 'linkedin', 'marketing' ),
+			array( 'code', '_linkedin_partner_id', 'linkedin', 'marketing' ),
+			array( 'any', 'analytics.tiktok.com', 'tiktok', 'marketing' ),
+			array( 'any', 'bat.bing.com', 'bing', 'marketing' ),
+			array( 'src', 'youtube.com/iframe_api', 'youtube', 'embedded' ),
+			array( 'src', 'youtube.com/player_api', 'youtube', 'embedded' ),
+			array( 'src', 'static.addtoany.com', 'addtoany', 'embedded' ),
+			array( 'src', 'platform.twitter.com/widgets.js', 'twitter', 'embedded' ),
+		);
+		/**
+		 * Acrescenta ou tira regras. Cada regra: [ 'src'|'code'|'any', trecho, serviço, categoria ].
+		 */
+		return apply_filters( 'lets_cookies_block_rules', $rules );
+	}
+
+	/**
+	 * Descobre serviço e categoria de um script.
+	 *
+	 * @param string $src  Endereço (vazio se inline).
+	 * @param string $code Código inline.
+	 * @return array|null [serviço, categoria]
+	 */
+	public static function classify( $src, $code ) {
+		foreach ( self::rules() as $rule ) {
+			list( $where, $needle, $service, $category ) = $rule;
+			$hit = ( 'src' !== $where && '' !== $code && false !== stripos( $code, $needle ) )
+				|| ( 'code' !== $where && '' !== $src && false !== stripos( $src, $needle ) );
+			if ( $hit ) {
+				return array( $service, $category );
+			}
+		}
+		// Configuração do gtag colada no tema ou impressa por outro plugin (Site Kit).
+		if ( '' !== $code && preg_match_all( '#gtag\(\s*[\'"]config[\'"]\s*,\s*[\'"](G|GT|AW|DC)-#i', $code, $m ) ) {
+			$prefixes = array_map( 'strtoupper', $m[1] );
+			$ads_only = ! array_intersect( $prefixes, array( 'G', 'GT' ) );
+			return $ads_only ? array( 'google_ads', 'marketing' ) : array( 'ga4', 'analytics' );
+		}
+		return null;
+	}
+
+	/**
+	 * Aplica o bloqueio ao HTML.
+	 *
+	 * @param string $html Página inteira.
+	 * @return string
+	 */
+	public static function filter( $html ) {
+		self::$found = array();
+
+		$html = preg_replace_callback( '#<script\b([^>]*)>(.*?)</script\s*>#is', array( __CLASS__, 'script_tag' ), $html );
+
+		// Pixels em <noscript> (imagem do Meta, iframe do Tag Manager) carregariam sem perguntar.
+		$html = preg_replace_callback(
+			'#<noscript\b[^>]*>(.*?)</noscript\s*>#is',
+			function ( $m ) {
+				foreach ( Lets_Cookies_Page_Blocker::rules() as $rule ) {
+					if ( 'code' !== $rule[0] && false !== stripos( $m[1], $rule[1] ) ) {
+						return '';
+					}
+				}
+				return false !== stripos( $m[1], 'facebook.com/tr' ) || false !== stripos( $m[1], 'googletagmanager.com/ns.html' ) ? '' : $m[0];
+			},
+			$html
+		);
+
+		// Iframes do tema, fora do conteúdo (mapa no rodapé, vídeo no cabeçalho).
+		$pos = stripos( $html, '<body' );
+		if ( false !== $pos ) {
+			$body = Lets_Cookies_Blocker::filter_content( substr( $html, $pos ) );
+			$html = substr( $html, 0, $pos ) . $body;
+		}
+		return $html;
+	}
+
+	/**
+	 * Converte uma tag <script> de rastreamento em text/plain.
+	 *
+	 * @param array $m Correspondência da regex.
+	 * @return string
+	 */
+	private static function script_tag( $m ) {
+		$attrs = $m[1];
+		$code  = $m[2];
+
+		if ( preg_match( '#\sdata-lets-(category|ignore)\b#i', ' ' . $attrs ) || preg_match( '#\sid=["\']?lets-cookies#i', ' ' . $attrs ) ) {
+			return $m[0];
+		}
+		$type = '';
+		if ( preg_match( '#\stype\s*=\s*["\']?([^"\'\s>]+)#i', ' ' . $attrs, $t ) ) {
+			$type = strtolower( $t[1] );
+		}
+		if ( '' !== $type && ! in_array( $type, array( 'text/javascript', 'application/javascript', 'module' ), true ) ) {
+			return $m[0];
+		}
+		$src = '';
+		if ( preg_match( '#\ssrc\s*=\s*(["\'])(.*?)\1#is', ' ' . $attrs, $s ) || preg_match( '#\ssrc\s*=\s*([^\s>]+)#i', ' ' . $attrs, $s2 ) ) {
+			$src = isset( $s[2] ) ? $s[2] : $s2[1];
+		}
+
+		$hit = self::classify( html_entity_decode( $src ), $code );
+		if ( null === $hit ) {
+			return $m[0];
+		}
+		list( $service, $category ) = $hit;
+		self::$found[ $service ] = $category;
+
+		// Categoria desligada no site: o serviço nunca é autorizado, mas continua bloqueado.
+		$new = preg_replace( '#\stype\s*=\s*(["\'])[^"\']*\1|\stype\s*=\s*[^\s>]+#i', '', ' ' . $attrs );
+		$new = preg_replace( '#\ssrc\s*=\s*(["\'])#i', ' data-lets-src=$1', $new, 1 );
+		if ( false === strpos( $new, 'data-lets-src' ) ) {
+			$new = preg_replace( '#\ssrc\s*=#i', ' data-lets-src=', $new, 1 );
+		}
+		$extra = ' type="text/plain" data-lets-category="' . esc_attr( $category ) . '" data-lets-service="' . esc_attr( $service ) . '"';
+		if ( 'module' === $type ) {
+			$extra .= ' data-lets-type="module"';
+		}
+		$new = trim( $new );
+		return '<script' . $extra . ( '' !== $new ? ' ' . $new : '' ) . '>' . $code . '</script>';
+	}
+
+	/**
+	 * Guarda os serviços encontrados, para listá-los no painel e na política.
+	 * Só grava quando aparece algo novo ou a cada dia, para não pesar o banco.
+	 *
+	 * @param array $found serviço => categoria.
+	 */
+	private static function remember( $found ) {
+		if ( ! $found ) {
+			return;
+		}
+		$saved   = get_option( self::DETECTED, array() );
+		$saved   = is_array( $saved ) ? $saved : array();
+		$now     = time();
+		$changed = false;
+		foreach ( $found as $service => $category ) {
+			if ( ! isset( $saved[ $service ] ) || $saved[ $service ]['seen'] < $now - DAY_IN_SECONDS ) {
+				$saved[ $service ] = array(
+					'category' => $category,
+					'seen'     => $now,
+					'first'    => isset( $saved[ $service ]['first'] ) ? $saved[ $service ]['first'] : $now,
+				);
+				$changed           = true;
+			}
+		}
+		if ( $changed ) {
+			update_option( self::DETECTED, $saved, false );
+		}
+	}
+
+	/**
+	 * Serviços vistos no site nos últimos 30 dias.
+	 *
+	 * @return array serviço => [category, seen, first]
+	 */
+	public static function detected() {
+		$saved = get_option( self::DETECTED, array() );
+		$out   = array();
+		foreach ( is_array( $saved ) ? $saved : array() as $service => $info ) {
+			if ( isset( $info['seen'] ) && $info['seen'] >= time() - 30 * DAY_IN_SECONDS ) {
+				$out[ $service ] = $info;
+			}
+		}
+		return $out;
+	}
+}
