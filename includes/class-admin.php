@@ -1,6 +1,6 @@
 <?php
 /**
- * Painel em Configurações > Lets Cookies.
+ * Painel do plugin, com menu próprio na barra lateral do WordPress.
  *
  * @package LetsCookies
  */
@@ -18,6 +18,42 @@ class Lets_Cookies_Admin {
 		add_action( 'admin_init', array( __CLASS__, 'register' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( LETS_COOKIES_FILE ), array( __CLASS__, 'action_links' ) );
 		add_action( 'admin_notices', array( __CLASS__, 'notices' ) );
+		add_action( 'admin_init', array( __CLASS__, 'redirect_old_url' ) );
+	}
+
+	/**
+	 * Endereço da página do plugin (menu próprio na barra lateral).
+	 *
+	 * @param string $tab Aba, opcional.
+	 * @return string
+	 */
+	public static function page_url( $tab = '' ) {
+		$url = admin_url( 'admin.php?page=' . self::PAGE );
+		return $tab ? add_query_arg( 'tab', $tab, $url ) : $url;
+	}
+
+	/**
+	 * Até a 0.1.6 a página ficava em Configurações. Quem tiver o endereço
+	 * antigo salvo cai na página nova.
+	 */
+	public static function redirect_old_url() {
+		global $pagenow;
+		if ( 'options-general.php' !== $pagenow || ! isset( $_GET['page'] ) || self::PAGE !== $_GET['page'] ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			return;
+		}
+		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		wp_safe_redirect( self::page_url( $tab ) );
+		exit;
+	}
+
+	/**
+	 * Ícone do menu: um cookie em SVG, que o WordPress pinta na cor do tema do painel.
+	 *
+	 * @return string
+	 */
+	private static function menu_icon() {
+		$svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path fill="black" d="M10 1.5a8.5 8.5 0 1 0 8.4 7.2 2.6 2.6 0 0 1-3.2-2.4 2.6 2.6 0 0 1-3.6-3.3A8.6 8.6 0 0 0 10 1.5zM6.2 6.4a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6zm5 4a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6zm-4.4 3a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2zm7-1a1 1 0 1 1 0 2 1 1 0 0 1 0-2z"/></svg>';
+		return 'data:image/svg+xml;base64,' . base64_encode( $svg ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
 	}
 
 	/**
@@ -31,14 +67,14 @@ class Lets_Cookies_Admin {
 		$s = Lets_Cookies_Settings::get();
 		if ( '' === $s['policy_url'] ) {
 			printf(
-				'<div class="notice notice-warning"><p><strong>Lets Cookies:</strong> preencha o link da Política de Cookies em <a href="%s">Configurações &gt; Lets Cookies</a>. Sem ele, o banner fica sem o link para a política e para o exercício de direitos.</p></div>',
-				esc_url( admin_url( 'options-general.php?page=' . self::PAGE ) )
+				'<div class="notice notice-warning"><p><strong>Lets Cookies:</strong> preencha o link da Política de Cookies em <a href="%s">Lets Cookies &gt; Geral</a>. Sem ele, o banner fica sem o link para a política e para o exercício de direitos.</p></div>',
+				esc_url( self::page_url() )
 			);
 		}
 	}
 
 	public static function menu() {
-		add_options_page( 'Lets Cookies', 'Lets Cookies', 'manage_options', self::PAGE, array( __CLASS__, 'render' ) );
+		add_menu_page( 'Lets Cookies', 'Lets Cookies', 'manage_options', self::PAGE, array( __CLASS__, 'render' ), self::menu_icon(), 81 );
 	}
 
 	public static function register() {
@@ -54,7 +90,7 @@ class Lets_Cookies_Admin {
 	}
 
 	public static function action_links( $links ) {
-		array_unshift( $links, '<a href="' . esc_url( admin_url( 'options-general.php?page=' . self::PAGE ) ) . '">Configurações</a>' );
+		array_unshift( $links, '<a href="' . esc_url( self::page_url() ) . '">Configurações</a>' );
 		return $links;
 	}
 
@@ -79,9 +115,10 @@ class Lets_Cookies_Admin {
 		?>
 		<div class="wrap">
 			<h1>Lets Cookies</h1>
+			<?php settings_errors(); ?>
 			<nav class="nav-tab-wrapper">
 				<?php foreach ( $tabs as $key => $label ) : ?>
-					<a class="nav-tab <?php echo $tab === $key ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( admin_url( 'options-general.php?page=' . self::PAGE . '&tab=' . $key ) ); ?>"><?php echo esc_html( $label ); ?></a>
+					<a class="nav-tab <?php echo $tab === $key ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( self::page_url( $key ) ); ?>"><?php echo esc_html( $label ); ?></a>
 				<?php endforeach; ?>
 			</nav>
 
