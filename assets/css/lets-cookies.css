@@ -306,3 +306,11 @@ html.lets-ck-open { overflow: hidden; }
 	.lets-ck-switch,
 	.lets-ck-switch::after { transition: none; }
 }
+
+/* Tabela da política: [lets_cookies_tabela] */
+.lets-ck-policy-table__wrap { overflow-x: auto; margin: 0 0 1.5em; }
+.lets-ck-policy-table table { width: 100%; border-collapse: collapse; font-size: .9em; }
+.lets-ck-policy-table th,
+.lets-ck-policy-table td { border: 1px solid rgba(0, 0, 0, .15); padding: .5em .7em; text-align: left; vertical-align: top; }
+.lets-ck-policy-table th { background: rgba(0, 0, 0, .04); font-weight: 600; }
+.lets-ck-policy-table code { white-space: nowrap; background: none; padding: 0; font-size: .95em; }

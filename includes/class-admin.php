@@ -147,7 +147,7 @@ class Lets_Cookies_Admin {
 					<tr>
 						<th scope="row"><label for="lc-policy">Link da Política de Cookies</label></th>
 						<td><input id="lc-policy" type="url" class="regular-text" name="<?php echo esc_attr( self::field_name( 'policy_url' ) ); ?>" value="<?php echo esc_attr( $s['policy_url'] ); ?>" placeholder="https://site.com.br/aviso-de-privacidade/#politica-de-cookies">
-						<p class="description">Pode ser uma âncora dentro do Aviso de Privacidade.</p></td>
+						<p class="description">Pode ser uma âncora dentro do Aviso de Privacidade. Na página da política, o shortcode <code>[lets_cookies_tabela]</code> mostra a lista de cookies sempre igual à do banner, nos dois idiomas.</p></td>
 					</tr>
 					<tr>
 						<th scope="row"><label for="lc-rights">Link para exercer direitos</label></th>

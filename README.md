@@ -2,7 +2,7 @@
 
 Plugin WordPress de banner de cookies e registro de consentimento (LGPD) da Lets Marketing.
 
-**Status:** protótipo `0.3.0`, para testes em homologação. Não usar em produção antes do piloto e da revisão jurídica.
+**Status:** protótipo `0.4.0`, para testes em homologação. Não usar em produção antes do piloto e da revisão jurídica.
 
 ## Princípios
 
@@ -39,7 +39,7 @@ echo lets_cookies_script( 'analytics', 'console.log("só após consentimento");'
 
 Link que reabre as preferências (rodapé): `<a href="#lets-cookies">Preferências de cookies</a>` ou o shortcode `[lets_cookies_preferences]`.
 
-Tabela de cookies na Política: shortcode `[lets_cookies_table]`.
+Tabela de cookies na Política: shortcode `[lets_cookies_tabela]` (ou `[lets_cookies_table]`), igual à lista do banner e no idioma da página. Atributos: `descricao="nao"` e `titulo="h4"`.
 
 Para estender o catálogo: filtro `lets_cookies_catalog`. Para outros provedores de iframe: filtro `lets_cookies_embed_providers`. Evento JS após cada escolha: `document.addEventListener('lets_cookies_consent', …)`.
 

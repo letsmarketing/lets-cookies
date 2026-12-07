@@ -18,6 +18,7 @@ function get_transient($k){return $GLOBALS['transients'][$k] ?? false;} function
 function is_wp_error($e){return $e instanceof WP_Error;}
 class WP_Error{public $code;public function __construct($c,$m='',$d=array()){$this->code=$c;}}
 function wp_parse_args($a,$d){return array_merge($d,$a);}
+if(!function_exists('shortcode_atts')){function shortcode_atts($d,$a){$a=(array)$a;$o=array();foreach($d as $k=>$v){$o[$k]=array_key_exists($k,$a)?$a[$k]:$v;}return $o;}}
 if(!function_exists('wp_json_encode')){function wp_json_encode($v){return json_encode($v);}} if(!function_exists('rest_url')){function rest_url($p=''){return 'https://site.test/wp-json/'.$p;}}
 require dirname(__DIR__) . '/includes/class-settings.php';
 require dirname(__DIR__) . '/includes/class-catalog.php';
@@ -25,6 +26,7 @@ require dirname(__DIR__) . '/includes/class-consent-log.php';
 require dirname(__DIR__) . '/includes/class-blocker.php';
 require dirname(__DIR__) . '/includes/class-frontend.php';
 require dirname(__DIR__) . '/includes/functions.php';
+require dirname(__DIR__) . '/includes/class-shortcodes.php';
 
 function qtranxf_getLanguage(){ return $GLOBALS['lc_lang'] ?? 'pt'; }
 function qtranxf_convertURL($u,$l){ return str_replace('https://site.test/','https://site.test/'.$l.'/',$u); }
@@ -254,6 +256,23 @@ ok($ads===array('google_ads','marketing'), 'gtag só com AW- vai para Marketing'
 $GLOBALS['lc_lang']='en';
 ok(Lets_Cookies_Settings::translate_cookie(array('name'=>'_hjSession_<ID>','provider'=>'Hotjar','purpose'=>'x','duration'=>'30 minutos'))['duration']==='30 minutes', 'prazo em minutos traduzido');
 $GLOBALS['lc_lang']='pt';
+
+echo "Tabela da política (0.4.0)\n";
+$GLOBALS['opts']['lets_cookies_settings'] = array('enabled_categories'=>array('analytics','embedded'),'integrations'=>array('ga4'=>'G-ABC123'),'embed_providers'=>array('youtube'),'page_blocking'=>0,
+  'custom_services'=>array(array('name'=>'Hotjar','category'=>'analytics','provider'=>'Hotjar Ltd.','cookies'=>array(array('_hjSession_1','Une as páginas.','30 minutos','Links pages.')),'src'=>'','code'=>'')));
+$tb = Lets_Cookies_Shortcodes::table(array());
+ok(strpos($tb,'<h3>Necessários</h3>')!==false && strpos($tb,'<h3>Analíticos</h3>')!==false && strpos($tb,'<h3>Conteúdo incorporado</h3>')!==false, 'tabela tem as categorias ativas');
+ok(strpos($tb,'Marketing')===false, 'categoria desligada fica fora');
+ok(strpos($tb,'_ga_ABC123')!==false && strpos($tb,'_hjSession_1')!==false && strpos($tb,'VISITOR_INFO1_LIVE')!==false && strpos($tb,'vuid')===false, 'mesmos cookies do painel (GA com ID, serviço cadastrado, só YouTube)');
+ok(strpos($tb,'<th scope="col">Finalidade</th>')!==false && strpos($tb,'Essenciais ao funcionamento')!==false, 'cabeçalhos e descrição da categoria em português');
+ok(strpos(Lets_Cookies_Shortcodes::table(array('descricao'=>'nao','titulo'=>'h4')),'<h4>Necessários</h4>')!==false && strpos(Lets_Cookies_Shortcodes::table(array('descricao'=>'nao')),'Essenciais ao funcionamento')===false, 'atributos descricao e titulo funcionam');
+ok(strpos(Lets_Cookies_Shortcodes::table(array('titulo'=>'script')),'<script>')===false, 'título não aceita tag qualquer');
+$GLOBALS['lc_lang']='en';
+$te = Lets_Cookies_Shortcodes::table('');
+ok(strpos($te,'<h3>Necessary</h3>')!==false && strpos($te,'<th scope="col">Purpose</th>')!==false && strpos($te,'Links pages.')!==false && strpos($te,'2 years')!==false && strpos($te,'This site')!==false, 'tabela em inglês nas páginas /en/');
+ok(strpos(Lets_Cookies_Shortcodes::preferences(''),'>Cookie preferences</a>')!==false, 'link de preferências em inglês por padrão');
+$GLOBALS['lc_lang']='pt';
+ok(strpos(Lets_Cookies_Shortcodes::preferences(array('texto'=>'Cookies')),'class="lets-cookies-open">Cookies</a>')!==false, 'texto do link de preferências personalizável');
 
 echo $fail ? "\n$fail FALHA(S)\n" : "\nTodos os testes passaram\n";
 exit($fail?1:0);
