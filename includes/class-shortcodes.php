@@ -356,7 +356,7 @@ class Lets_Cookies_Policy {
 		$mail       = function ( $e ) {
 			return '<a href="mailto:' . esc_attr( $e ) . '">' . esc_html( $e ) . '</a>';
 		};
-		$channel    = '' !== $dpo_email ? $mail( $dpo_email ) : self::x( 'os contatos indicados neste site', 'the contact details on this site' );
+		$channel    = '' !== $dpo_email ? self::x( 'pelo e-mail ', 'by email at ' ) . $mail( $dpo_email ) : self::x( 'pelos contatos indicados neste site', 'through the contact details on this site' );
 		$n          = 0;
 		$title      = function ( $text, $id = '' ) use ( $h, &$n ) {
 			++$n;
@@ -522,7 +522,7 @@ class Lets_Cookies_Policy {
 			: array( 'confirmar se tratamos seus dados;', 'acessar seus dados;', 'corrigir dados incompletos, inexatos ou desatualizados;', 'pedir a anonimização, o bloqueio ou a eliminação de dados desnecessários, excessivos ou tratados em desacordo com a LGPD;', 'pedir a portabilidade dos dados a outro fornecedor;', 'pedir a eliminação dos dados tratados com base no seu consentimento;', 'saber com quais entidades compartilhamos seus dados;', 'saber que pode não dar o consentimento e quais as consequências disso;', 'retirar o seu consentimento;', 'opor-se a tratamento feito com base em outra hipótese legal, se houver descumprimento da LGPD.' );
 		$html .= $title( self::x( 'Seus direitos', 'Your rights' ) );
 		$html .= '<p>' . esc_html( self::x( 'Pela LGPD (art. 18), você pode:', 'Under the LGPD (art. 18), you may:' ) ) . '</p><ul><li>' . implode( '</li><li>', array_map( 'esc_html', $rights ) ) . '</li></ul>';
-		$html .= '<p>' . sprintf( esc_html( self::x( 'Para exercer seus direitos, escreva para %s. Podemos pedir informações para confirmar sua identidade antes de atender o pedido. Respondemos pedidos de confirmação e de acesso em até 15 dias (art. 19 da LGPD). Você também pode apresentar reclamação à ANPD, pelo site gov.br/anpd.', 'To exercise your rights, write to %s. We may ask for information to confirm your identity before handling the request. We answer confirmation and access requests within 15 days (LGPD, art. 19). You may also file a complaint with the ANPD at gov.br/anpd.' ) ), $channel ) . '</p>';
+		$html .= '<p>' . sprintf( esc_html( self::x( 'Para exercer seus direitos, fale conosco %s. Podemos pedir informações para confirmar sua identidade antes de atender o pedido. Respondemos pedidos de confirmação e de acesso em até 15 dias (art. 19 da LGPD). Você também pode apresentar reclamação à ANPD, pelo site gov.br/anpd.', 'To exercise your rights, contact us %s. We may ask for information to confirm your identity before handling the request. We answer confirmation and access requests within 15 days (LGPD, art. 19). You may also file a complaint with the ANPD at gov.br/anpd.' ) ), $channel ) . '</p>';
 
 		// 9. Segurança.
 		$html .= $title( self::x( 'Segurança', 'Security' ) );
@@ -535,9 +535,9 @@ class Lets_Cookies_Policy {
 		// 11. Encarregado.
 		$html .= $title( self::x( 'Encarregado e canal de privacidade', 'Data protection officer and privacy channel' ) );
 		if ( '' !== $p['dpo_name'] ) {
-			$html .= '<p>' . sprintf( esc_html( self::x( 'Nosso Encarregado pelo tratamento de dados pessoais é %1$s, que pode ser contatado pelo e-mail %2$s.', 'Our data protection officer (Encarregado) is %1$s, who can be contacted at %2$s.' ) ), '<strong>' . esc_html( $p['dpo_name'] ) . '</strong>', $channel ) . '</p>';
+			$html .= '<p>' . sprintf( esc_html( self::x( 'Nosso Encarregado pelo tratamento de dados pessoais é %1$s, que pode ser contatado %2$s.', 'Our data protection officer (Encarregado) is %1$s, who can be contacted %2$s.' ) ), '<strong>' . esc_html( $p['dpo_name'] ) . '</strong>', $channel ) . '</p>';
 		} else {
-			$html .= '<p>' . sprintf( esc_html( self::x( 'Para qualquer assunto sobre os seus dados pessoais, fale conosco por %s.', 'For any matter regarding your personal data, contact us at %s.' ) ), $channel ) . '</p>';
+			$html .= '<p>' . sprintf( esc_html( self::x( 'Para qualquer assunto sobre os seus dados pessoais, fale conosco %s.', 'For any matter regarding your personal data, contact us %s.' ) ), $channel ) . '</p>';
 		}
 
 		// 12. Alterações.

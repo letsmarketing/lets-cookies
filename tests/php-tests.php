@@ -289,7 +289,7 @@ ok(strpos($pol,'<strong>Escritório Teste</strong>')!==false && strpos($pol,'sit
 ok(count(Lets_Cookies_Policy::missing(Lets_Cookies_Settings::get()['policy']))===3, 'painel avisa os três campos obrigatórios em branco');
 ok(strpos($pol,'Só administradores')===false, 'aviso de campos em branco não aparece para visitantes');
 ok(strpos($pol,'Formulário de contato:')!==false && strpos($pol,'Newsletter:')===false, 'só o formulário de contato por padrão');
-ok(strpos($pol,'os contatos indicados neste site')!==false, 'sem e-mail, o texto não inventa um');
+ok(strpos($pol,'fale conosco pelos contatos indicados neste site.')!==false, 'sem e-mail, o texto não inventa um');
 $san = Lets_Cookies_Settings::sanitize(array('policy'=>array('controller_name'=>'BVZ Advogados','controller_doc'=>'00.000.000/0001-00','controller_address'=>"Rua X, 100\nSão Paulo - SP",'contact_email'=>'privacidade@bvz.test','dpo_name'=>'Maria Souza','dpo_email'=>'nao-e-email','forms'=>array('contato','newsletter','curriculos','hack'),'recaptcha'=>'1','whatsapp'=>'1','email_tool'=>'RD Station','hosting'=>'Hostinger','retention_leads'=>'500','retention_cv'=>'6','updated'=>'2026-12-01')));
 $pp = $san['policy'];
 ok($pp['forms']===array('contato','newsletter','curriculos') && $pp['dpo_email']==='' && $pp['retention_leads']===120 && $pp['updated']==='2026-12-01', 'campos da política validados (formulário desconhecido, e-mail inválido e prazo exagerado barrados)');
@@ -298,7 +298,7 @@ $GLOBALS['opts']['lets_cookies_settings'] = array_merge($GLOBALS['opts']['lets_c
 ok(Lets_Cookies_Settings::sanitize(array('enabled_categories'=>array('analytics')))['policy']['controller_name']==='BVZ Advogados', 'salvar outra aba não apaga os dados da política');
 $pol = Lets_Cookies_Policy::render(array());
 ok(strpos($pol,'<strong>BVZ Advogados</strong> (“nós”), inscrito(a) no CPF/CNPJ sob o nº 00.000.000/0001-00, com endereço em Rua X, 100, São Paulo - SP')!==false, 'identificação completa do controlador');
-ok(strpos($pol,'Nosso Encarregado pelo tratamento de dados pessoais é <strong>Maria Souza</strong>')!==false && strpos($pol,'mailto:privacidade@bvz.test')!==false, 'Encarregado com nome; sem e-mail próprio, usa o canal');
+ok(strpos($pol,'Nosso Encarregado pelo tratamento de dados pessoais é <strong>Maria Souza</strong>, que pode ser contatado pelo e-mail <a')!==false && strpos($pol,'mailto:privacidade@bvz.test')!==false, 'Encarregado com nome; sem e-mail próprio, usa o canal');
 ok(strpos($pol,'Trabalhe conosco:')!==false && strpos($pol,'Currículos: até 6 meses')!==false && strpos($pol,'até 120 meses sem nenhuma interação')!==false, 'formulários e prazos do painel aparecem no texto');
 ok(strpos($pol,'reCAPTCHA')!==false && strpos($pol,'WhatsApp')!==false, 'reCAPTCHA e WhatsApp citados quando marcados');
 ok(strpos($pol,'Hospedagem do site: Hostinger.')!==false && strpos($pol,'<strong>Google:</strong> Google Analytics')!==false && strpos($pol,'<strong>RD Station:</strong>')!==false, 'fornecedores listados a partir das ferramentas ativas');
