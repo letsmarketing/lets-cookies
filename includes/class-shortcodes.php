@@ -378,6 +378,9 @@ class Lets_Cookies_Policy {
 		if ( '' !== $p['controller_address'] ) {
 			$id_parts .= self::x( ', com endereço em ', ', located at ' ) . esc_html( preg_replace( '/\s*\n\s*/', ', ', $p['controller_address'] ) );
 		}
+		if ( '' !== $id_parts ) {
+			$id_parts .= ',';
+		}
 		$html .= $title( self::x( 'Quem somos', 'Who we are' ) );
 		$html .= '<p>' . sprintf(
 			self::x(

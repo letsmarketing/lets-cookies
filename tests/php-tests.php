@@ -297,7 +297,7 @@ $keep = Lets_Cookies_Settings::sanitize(array('enabled_categories'=>array('analy
 $GLOBALS['opts']['lets_cookies_settings'] = array_merge($GLOBALS['opts']['lets_cookies_settings'], array('policy'=>$pp,'integrations'=>array('ga4'=>'G-ABC123','rdstation'=>'abcdef12'),'enabled_categories'=>array('analytics','embedded','marketing')));
 ok(Lets_Cookies_Settings::sanitize(array('enabled_categories'=>array('analytics')))['policy']['controller_name']==='BVZ Advogados', 'salvar outra aba não apaga os dados da política');
 $pol = Lets_Cookies_Policy::render(array());
-ok(strpos($pol,'<strong>BVZ Advogados</strong> (“nós”), inscrito(a) no CPF/CNPJ sob o nº 00.000.000/0001-00, com endereço em Rua X, 100, São Paulo - SP')!==false, 'identificação completa do controlador');
+ok(strpos($pol,'<strong>BVZ Advogados</strong> (“nós”), inscrito(a) no CPF/CNPJ sob o nº 00.000.000/0001-00, com endereço em Rua X, 100, São Paulo - SP, trata os dados')!==false, 'identificação completa do controlador');
 ok(strpos($pol,'Nosso Encarregado pelo tratamento de dados pessoais é <strong>Maria Souza</strong>, que pode ser contatado pelo e-mail <a')!==false && strpos($pol,'mailto:privacidade@bvz.test')!==false, 'Encarregado com nome; sem e-mail próprio, usa o canal');
 ok(strpos($pol,'Trabalhe conosco:')!==false && strpos($pol,'Currículos: até 6 meses')!==false && strpos($pol,'até 120 meses sem nenhuma interação')!==false, 'formulários e prazos do painel aparecem no texto');
 ok(strpos($pol,'reCAPTCHA')!==false && strpos($pol,'WhatsApp')!==false, 'reCAPTCHA e WhatsApp citados quando marcados');
