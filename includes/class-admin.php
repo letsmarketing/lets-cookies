@@ -110,6 +110,7 @@ class Lets_Cookies_Admin {
 			'textos'     => 'Textos',
 			'integracoes' => 'Integrações',
 			'servicos'   => 'Serviços e cookies',
+			'politica'   => 'Política de privacidade',
 			'registro'   => 'Registro de consentimento',
 		);
 		$labels = Lets_Cookies_Settings::category_labels();
@@ -277,6 +278,9 @@ class Lets_Cookies_Admin {
 
 				<?php elseif ( 'servicos' === $tab ) : ?>
 					<?php self::render_services( $s, $labels ); ?>
+
+				<?php elseif ( 'politica' === $tab ) : ?>
+					<?php self::render_policy( $s ); ?>
 				<?php endif; ?>
 				</table>
 				<?php submit_button( 'Salvar' ); ?>
@@ -326,6 +330,62 @@ class Lets_Cookies_Admin {
 		foreach ( $out as $field ) {
 			printf( '<input type="hidden" name="%s" value="%s">', esc_attr( $field[0] ), esc_attr( $field[1] ) );
 		}
+	}
+
+	/**
+	 * Aba Política de privacidade: dados que o aviso gerado pelo plugin usa.
+	 *
+	 * @param array $s Configurações.
+	 */
+	private static function render_policy( $s ) {
+		$p       = $s['policy'];
+		$f       = function ( $key ) {
+			return self::field_name( 'policy', $key );
+		};
+		$missing = Lets_Cookies_Policy::missing( $p );
+		$forms   = array(
+			'contato'    => 'Contato',
+			'newsletter' => 'Newsletter',
+			'materiais'  => 'Download de materiais (e-books)',
+			'eventos'    => 'Inscrição em eventos',
+			'curriculos' => 'Trabalhe conosco (currículos)',
+		);
+		?>
+		<tr><td colspan="2" style="padding-left:0">
+			<p><strong>Como usar:</strong> crie a página "Política de Privacidade" (ou use a que já existe) com o shortcode <code>[lets_cookies_politica]</code> e coloque o endereço dela na aba Geral, terminando em <code>#politica-de-cookies</code>. O texto se adapta sozinho às ferramentas ativas e ao idioma da página. Em sites com qTranslate, a mesma página serve em português e em inglês.</p>
+			<p class="description">Texto-padrão da Lets, gerado pelo plugin. Ao mudar dados relevantes aqui, suba a "Versão da política" na aba Geral para o banner voltar a pedir a escolha.</p>
+			<?php if ( $missing ) : ?>
+				<p style="color:#b32d2e"><strong>Falta preencher:</strong> <?php echo esc_html( implode( '; ', $missing ) ); ?>.</p>
+			<?php endif; ?>
+		</td></tr>
+		<tr><th scope="row"><label for="lc-p-name">Responsável pelo site (controlador)</label></th>
+			<td><input id="lc-p-name" type="text" class="regular-text" name="<?php echo esc_attr( $f( 'controller_name' ) ); ?>" value="<?php echo esc_attr( $p['controller_name'] ); ?>" placeholder="Razão social, ex.: BVZ Advogados">
+			<p><input type="text" class="regular-text" name="<?php echo esc_attr( $f( 'controller_doc' ) ); ?>" value="<?php echo esc_attr( $p['controller_doc'] ); ?>" placeholder="CNPJ (opcional)" aria-label="CNPJ"></p>
+			<p><textarea class="large-text" rows="2" name="<?php echo esc_attr( $f( 'controller_address' ) ); ?>" placeholder="Endereço (opcional)" aria-label="Endereço"><?php echo esc_textarea( $p['controller_address'] ); ?></textarea></p></td></tr>
+		<tr><th scope="row"><label for="lc-p-email">E-mail do canal de privacidade</label></th>
+			<td><input id="lc-p-email" type="email" class="regular-text" name="<?php echo esc_attr( $f( 'contact_email' ) ); ?>" value="<?php echo esc_attr( $p['contact_email'] ); ?>" placeholder="privacidade@cliente.com.br">
+			<p class="description">Onde o visitante pede acesso, correção ou exclusão dos dados.</p></td></tr>
+		<tr><th scope="row"><label for="lc-p-dpo">Encarregado (DPO)</label></th>
+			<td><input id="lc-p-dpo" type="text" class="regular-text" name="<?php echo esc_attr( $f( 'dpo_name' ) ); ?>" value="<?php echo esc_attr( $p['dpo_name'] ); ?>" placeholder="Nome completo ou razão social">
+			<p><input type="email" class="regular-text" name="<?php echo esc_attr( $f( 'dpo_email' ) ); ?>" value="<?php echo esc_attr( $p['dpo_email'] ); ?>" placeholder="E-mail do Encarregado (se diferente do canal)" aria-label="E-mail do Encarregado"></p>
+			<p class="description">A Resolução CD/ANPD nº 18/2024 pede o nome e o contato do Encarregado no site. Só fica em branco se o cliente for agente de pequeno porte dispensado de indicar um; aí o texto cita apenas o canal de privacidade.</p></td></tr>
+		<tr><th scope="row">Formulários do site</th>
+			<td><?php foreach ( $forms as $key => $label ) : ?>
+				<p><label><input type="checkbox" name="<?php echo esc_attr( $f( 'forms' ) ); ?>[]" value="<?php echo esc_attr( $key ); ?>" <?php checked( in_array( $key, (array) $p['forms'], true ) ); ?>> <?php echo esc_html( $label ); ?></label></p>
+			<?php endforeach; ?>
+			<p><label><input type="checkbox" name="<?php echo esc_attr( $f( 'recaptcha' ) ); ?>" value="1" <?php checked( $p['recaptcha'], 1 ); ?>> Os formulários usam reCAPTCHA (Google)</label></p>
+			<p><label><input type="checkbox" name="<?php echo esc_attr( $f( 'whatsapp' ) ); ?>" value="1" <?php checked( $p['whatsapp'], 1 ); ?>> Botão de atendimento pelo WhatsApp</label></p></td></tr>
+		<tr><th scope="row"><label for="lc-p-tool">Fornecedores</label></th>
+			<td><input id="lc-p-tool" type="text" class="regular-text" name="<?php echo esc_attr( $f( 'email_tool' ) ); ?>" value="<?php echo esc_attr( $p['email_tool'] ); ?>" placeholder="Ferramenta de e-mail marketing (ex.: RD Station)">
+			<p><input type="text" class="regular-text" name="<?php echo esc_attr( $f( 'hosting' ) ); ?>" value="<?php echo esc_attr( $p['hosting'] ); ?>" placeholder="Hospedagem (ex.: Hostinger)" aria-label="Hospedagem"></p>
+			<p class="description">As ferramentas das abas Integrações e Serviços entram sozinhas na lista de compartilhamento.</p></td></tr>
+		<tr><th scope="row">Prazos de guarda</th>
+			<td><label>Contatos e cadastros sem interação: <input type="number" min="1" max="120" class="small-text" name="<?php echo esc_attr( $f( 'retention_leads' ) ); ?>" value="<?php echo esc_attr( $p['retention_leads'] ); ?>"> meses</label>
+			<p><label>Currículos: <input type="number" min="1" max="120" class="small-text" name="<?php echo esc_attr( $f( 'retention_cv' ) ); ?>" value="<?php echo esc_attr( $p['retention_cv'] ); ?>"> meses</label></p>
+			<p class="description">Os registros de acesso (6 meses, Marco Civil) e o registro de consentimento (aba Geral) entram sozinhos. Confirme com o time de performance se o RD Station está configurado para respeitar o prazo de contatos.</p></td></tr>
+		<tr><th scope="row"><label for="lc-p-date">Última atualização</label></th>
+			<td><input id="lc-p-date" type="date" name="<?php echo esc_attr( $f( 'updated' ) ); ?>" value="<?php echo esc_attr( '' !== $p['updated'] ? $p['updated'] : current_time( 'Y-m-d' ) ); ?>"></td></tr>
+		<?php
 	}
 
 	/**

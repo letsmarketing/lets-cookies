@@ -47,6 +47,7 @@ class Lets_Cookies_Settings {
 			),
 			'embed_providers'    => array( 'youtube', 'vimeo', 'spotify', 'soundcloud', 'googlemaps' ),
 			'custom_services'    => array(),
+			'policy'             => self::default_policy(),
 			'texts'              => array(
 				'title'          => 'Sua privacidade',
 				'message'        => 'Usamos cookies necessários para o funcionamento do site. Com o seu consentimento, também usamos cookies para entender como o site é utilizado e para exibir conteúdos de terceiros, como vídeos. Você pode aceitar todos, recusar os não necessários ou escolher por categoria.',
@@ -69,6 +70,33 @@ class Lets_Cookies_Settings {
 			'texts_en'           => self::default_texts_en(),
 		);
 	}
+
+	/**
+	 * Dados do aviso de privacidade gerado pelo plugin ([lets_cookies_politica]).
+	 *
+	 * @return array
+	 */
+	public static function default_policy() {
+		return array(
+			'controller_name'    => '',
+			'controller_doc'     => '',
+			'controller_address' => '',
+			'contact_email'      => '',
+			'dpo_name'           => '',
+			'dpo_email'          => '',
+			'forms'              => array( 'contato' ),
+			'recaptcha'          => 0,
+			'whatsapp'           => 0,
+			'email_tool'         => '',
+			'hosting'            => '',
+			'retention_leads'    => 24,
+			'retention_cv'       => 12,
+			'updated'            => '',
+		);
+	}
+
+	/** Formulários que o aviso sabe descrever. */
+	const POLICY_FORMS = array( 'contato', 'newsletter', 'materiais', 'eventos', 'curriculos' );
 
 	/**
 	 * Textos padrão em inglês, para sites bilíngues.
@@ -311,6 +339,7 @@ class Lets_Cookies_Settings {
 		$merged['integrations'] = array_merge( $defaults['integrations'], isset( $saved['integrations'] ) && is_array( $saved['integrations'] ) ? $saved['integrations'] : array() );
 		$merged['custom_services'] = isset( $saved['custom_services'] ) && is_array( $saved['custom_services'] ) ? $saved['custom_services'] : array();
 		$merged['texts']        = array_merge( $defaults['texts'], isset( $saved['texts'] ) && is_array( $saved['texts'] ) ? $saved['texts'] : array() );
+		$merged['policy']       = array_merge( $defaults['policy'], isset( $saved['policy'] ) && is_array( $saved['policy'] ) ? $saved['policy'] : array() );
 		$merged['texts_en']     = array_merge( $defaults['texts_en'], isset( $saved['texts_en'] ) && is_array( $saved['texts_en'] ) ? $saved['texts_en'] : array() );
 		return $merged;
 	}
@@ -380,6 +409,10 @@ class Lets_Cookies_Settings {
 			$out['embed_providers'] = array_values( array_intersect( $defaults['embed_providers'], array_map( 'sanitize_key', $providers ) ) );
 		}
 
+		if ( isset( $input['policy'] ) && is_array( $input['policy'] ) ) {
+			$out['policy'] = self::sanitize_policy( $input['policy'], $current['policy'] );
+		}
+
 		if ( isset( $input['custom_services'] ) && is_array( $input['custom_services'] ) ) {
 			$out['custom_services'] = self::sanitize_services( $input['custom_services'], $current['custom_services'] );
 		}
@@ -399,6 +432,34 @@ class Lets_Cookies_Settings {
 			}
 		}
 
+		return $out;
+	}
+
+	/**
+	 * Dados do aviso de privacidade.
+	 *
+	 * @param array $in      Campos enviados.
+	 * @param array $current Valores salvos.
+	 * @return array
+	 */
+	public static function sanitize_policy( $in, $current ) {
+		$out = self::default_policy();
+		foreach ( array( 'controller_name', 'controller_doc', 'email_tool', 'hosting', 'dpo_name' ) as $key ) {
+			$out[ $key ] = isset( $in[ $key ] ) ? sanitize_text_field( $in[ $key ] ) : ( isset( $current[ $key ] ) ? $current[ $key ] : '' );
+		}
+		$out['controller_address'] = isset( $in['controller_address'] ) ? sanitize_textarea_field( $in['controller_address'] ) : $current['controller_address'];
+		foreach ( array( 'contact_email', 'dpo_email' ) as $key ) {
+			$email       = isset( $in[ $key ] ) ? sanitize_email( $in[ $key ] ) : ( isset( $current[ $key ] ) ? $current[ $key ] : '' );
+			$out[ $key ] = is_email( $email ) ? $email : '';
+		}
+		$forms         = isset( $in['forms'] ) ? (array) $in['forms'] : array();
+		$out['forms']  = array_values( array_intersect( self::POLICY_FORMS, array_map( 'sanitize_key', $forms ) ) );
+		$out['recaptcha'] = empty( $in['recaptcha'] ) ? 0 : 1;
+		$out['whatsapp']  = empty( $in['whatsapp'] ) ? 0 : 1;
+		$out['retention_leads'] = isset( $in['retention_leads'] ) ? min( 120, max( 1, absint( $in['retention_leads'] ) ) ) : $current['retention_leads'];
+		$out['retention_cv']    = isset( $in['retention_cv'] ) ? min( 120, max( 1, absint( $in['retention_cv'] ) ) ) : $current['retention_cv'];
+		$date           = isset( $in['updated'] ) ? (string) $in['updated'] : '';
+		$out['updated'] = preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) ? $date : ( function_exists( 'current_time' ) ? current_time( 'Y-m-d' ) : gmdate( 'Y-m-d' ) );
 		return $out;
 	}
 

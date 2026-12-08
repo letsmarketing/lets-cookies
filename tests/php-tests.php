@@ -18,6 +18,7 @@ function get_transient($k){return $GLOBALS['transients'][$k] ?? false;} function
 function is_wp_error($e){return $e instanceof WP_Error;}
 class WP_Error{public $code;public function __construct($c,$m='',$d=array()){$this->code=$c;}}
 function wp_parse_args($a,$d){return array_merge($d,$a);}
+function get_bloginfo($k=''){return 'Escritório Teste';} function home_url($p=''){return 'https://site.test'.$p;} function sanitize_email($e){return trim((string)$e);} function is_email($e){return (bool)filter_var($e,FILTER_VALIDATE_EMAIL);} function current_time($f){return '2026-12-08';}
 if(!function_exists('shortcode_atts')){function shortcode_atts($d,$a){$a=(array)$a;$o=array();foreach($d as $k=>$v){$o[$k]=array_key_exists($k,$a)?$a[$k]:$v;}return $o;}}
 if(!function_exists('wp_json_encode')){function wp_json_encode($v){return json_encode($v);}} if(!function_exists('rest_url')){function rest_url($p=''){return 'https://site.test/wp-json/'.$p;}}
 require dirname(__DIR__) . '/includes/class-settings.php';
@@ -279,6 +280,41 @@ ok(strpos(lets_cookies_preferences_link(),'href="#lets-cookies" class="lets-cook
 ok(Lets_Cookies_Links::editor_js()!=='' && strpos(Lets_Cookies_Links::editor_js(),"registerBlockType('lets-cookies/tabela'")!==false, 'blocos de preferências e tabela registrados no editor');
 ob_start(); Lets_Cookies_Links::render_menu_box(); $mb = ob_get_clean();
 ok(strpos($mb,'name="menu-item[-1][menu-item-url]" value="#lets-cookies"')!==false && strpos($mb,'value="lets-cookies-open"')!==false && strpos($mb,'[:pt]Preferências de cookies[:en]Cookie preferences[:]')!==false, 'item de menu pronto, bilíngue no qTranslate');
+
+echo "Aviso de privacidade gerado (0.6.0)\n";
+$GLOBALS['lc_lang']='pt';
+$GLOBALS['opts']['lets_cookies_settings'] = array('enabled_categories'=>array('analytics','embedded'),'integrations'=>array('ga4'=>'G-ABC123'),'embed_providers'=>array('youtube'),'page_blocking'=>0,'policy_version'=>3);
+$pol = Lets_Cookies_Policy::render(array());
+ok(strpos($pol,'<strong>Escritório Teste</strong>')!==false && strpos($pol,'site.test')!==false, 'sem dados no painel, usa o nome do site');
+ok(count(Lets_Cookies_Policy::missing(Lets_Cookies_Settings::get()['policy']))===3, 'painel avisa os três campos obrigatórios em branco');
+ok(strpos($pol,'Só administradores')===false, 'aviso de campos em branco não aparece para visitantes');
+ok(strpos($pol,'Formulário de contato:')!==false && strpos($pol,'Newsletter:')===false, 'só o formulário de contato por padrão');
+ok(strpos($pol,'os contatos indicados neste site')!==false, 'sem e-mail, o texto não inventa um');
+$san = Lets_Cookies_Settings::sanitize(array('policy'=>array('controller_name'=>'BVZ Advogados','controller_doc'=>'00.000.000/0001-00','controller_address'=>"Rua X, 100\nSão Paulo - SP",'contact_email'=>'privacidade@bvz.test','dpo_name'=>'Maria Souza','dpo_email'=>'nao-e-email','forms'=>array('contato','newsletter','curriculos','hack'),'recaptcha'=>'1','whatsapp'=>'1','email_tool'=>'RD Station','hosting'=>'Hostinger','retention_leads'=>'500','retention_cv'=>'6','updated'=>'2026-12-01')));
+$pp = $san['policy'];
+ok($pp['forms']===array('contato','newsletter','curriculos') && $pp['dpo_email']==='' && $pp['retention_leads']===120 && $pp['updated']==='2026-12-01', 'campos da política validados (formulário desconhecido, e-mail inválido e prazo exagerado barrados)');
+$keep = Lets_Cookies_Settings::sanitize(array('enabled_categories'=>array('analytics')));
+$GLOBALS['opts']['lets_cookies_settings'] = array_merge($GLOBALS['opts']['lets_cookies_settings'], array('policy'=>$pp,'integrations'=>array('ga4'=>'G-ABC123','rdstation'=>'abcdef12'),'enabled_categories'=>array('analytics','embedded','marketing')));
+ok(Lets_Cookies_Settings::sanitize(array('enabled_categories'=>array('analytics')))['policy']['controller_name']==='BVZ Advogados', 'salvar outra aba não apaga os dados da política');
+$pol = Lets_Cookies_Policy::render(array());
+ok(strpos($pol,'<strong>BVZ Advogados</strong> (“nós”), inscrito(a) no CPF/CNPJ sob o nº 00.000.000/0001-00, com endereço em Rua X, 100, São Paulo - SP')!==false, 'identificação completa do controlador');
+ok(strpos($pol,'Nosso Encarregado pelo tratamento de dados pessoais é <strong>Maria Souza</strong>')!==false && strpos($pol,'mailto:privacidade@bvz.test')!==false, 'Encarregado com nome; sem e-mail próprio, usa o canal');
+ok(strpos($pol,'Trabalhe conosco:')!==false && strpos($pol,'Currículos: até 6 meses')!==false && strpos($pol,'até 120 meses sem nenhuma interação')!==false, 'formulários e prazos do painel aparecem no texto');
+ok(strpos($pol,'reCAPTCHA')!==false && strpos($pol,'WhatsApp')!==false, 'reCAPTCHA e WhatsApp citados quando marcados');
+ok(strpos($pol,'Hospedagem do site: Hostinger.')!==false && strpos($pol,'<strong>Google:</strong> Google Analytics')!==false && strpos($pol,'<strong>RD Station:</strong>')!==false, 'fornecedores listados a partir das ferramentas ativas');
+ok(substr_count($pol,'RD Station')>=1 && strpos($pol,'Envio de e-mails e gestão de contatos: RD Station')===false, 'ferramenta de e-mail não se repete quando já está na lista');
+ok(strpos($pol,'Google (Estados Unidos)')!==false && strpos($pol,'RD Station (Brasil)')===false, 'transferência internacional só para quem está fora do Brasil');
+ok(strpos($pol,'id="politica-de-cookies"')!==false && strpos($pol,'lets-ck-policy-table')!==false && strpos($pol,'_ga_ABC123')!==false, 'seção de cookies com âncora e a mesma tabela do banner');
+ok(strpos($pol,'Medir campanhas e exibir anúncios')!==false && strpos($pol,'Medir a audiência')!==false, 'finalidades seguem as categorias ligadas');
+ok(strpos($pol,'Última atualização: 01/12/2026 (versão 3).')!==false, 'data e versão no fim');
+ok(substr_count($pol,'<h2')===12, 'doze seções numeradas');
+ok(strpos($pol,'<script')===false && strpos($pol,'nao-e-email')===false, 'nada de script nem dado inválido no texto');
+$GLOBALS['lc_lang']='en';
+$en = Lets_Cookies_Policy::render(array('titulo'=>'h3'));
+ok(strpos($en,'<h3>1. Who we are</h3>')!==false && strpos($en,'Your rights')!==false && strpos($en,'Google (United States)')!==false, 'versão em inglês, com nível de título ajustável');
+ok(strpos($en,'Last updated: December 1, 2026 (version 3).')!==false && strpos($en,'Résumés: up to 6 months')!==false, 'data e prazos em inglês');
+ok(strpos($en,'Formulário')===false && strpos($en,'Seus direitos')===false, 'nenhum trecho em português na versão em inglês');
+$GLOBALS['lc_lang']='pt';
 
 echo $fail ? "\n$fail FALHA(S)\n" : "\nTodos os testes passaram\n";
 exit($fail?1:0);
