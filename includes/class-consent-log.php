@@ -264,6 +264,22 @@ class Lets_Cookies_Consent_Log {
 		return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i ORDER BY id DESC LIMIT %d', $table, $limit ), ARRAY_A );
 	}
 
+	/**
+	 * Todos os registros de um visitante, do mais antigo ao mais novo.
+	 *
+	 * @param string $consent_id Código do visitante (UUID v4).
+	 * @return array
+	 */
+	public static function by_consent_id( $consent_id ) {
+		if ( ! preg_match( '/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', (string) $consent_id ) ) {
+			return array();
+		}
+		global $wpdb;
+		$table = self::table();
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE consent_id = %s ORDER BY id ASC LIMIT 500', $table, $consent_id ), ARRAY_A );
+	}
+
 	/** Total de registros. */
 	public static function count() {
 		global $wpdb;

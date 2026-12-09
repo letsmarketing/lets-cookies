@@ -324,12 +324,14 @@
 			bannerEl.hidden = false;
 			return;
 		}
-		bannerEl = el('div', { className: 'lets-ck-banner lets-ck-pos-' + cfg.position, role: 'region', 'aria-label': T.title });
-		bannerEl.appendChild(el('p', { className: 'lets-ck-title' }, T.title));
-		bannerEl.appendChild(el('p', { className: 'lets-ck-text' }, T.message));
+		bannerEl = el('div', { className: 'lets-ck-banner lets-ck-pos-' + cfg.position, role: 'region', 'aria-labelledby': 'lets-ck-banner-title', 'aria-describedby': 'lets-ck-banner-text' });
+		bannerEl.appendChild(el('p', { className: 'lets-ck-title', id: 'lets-ck-banner-title' }, T.title));
+		bannerEl.appendChild(el('p', { className: 'lets-ck-text', id: 'lets-ck-banner-text' }, T.message));
 		bannerEl.appendChild(links());
 		bannerEl.appendChild(buttons(function () { openPrefs(); }));
-		document.body.appendChild(bannerEl);
+		// No início da página: quem navega pelo teclado ou por leitor de tela
+		// encontra o aviso antes do conteúdo, e não só depois do rodapé.
+		document.body.insertBefore(bannerEl, document.body.firstChild);
 	}
 
 	function hideBanner() {
@@ -356,12 +358,12 @@
 				head.appendChild(el('span', { className: 'lets-ck-always' }, T.always_active));
 			} else {
 				var label = el('label', { 'for': id, className: 'lets-ck-cat-name' }, cat.label);
-				var input = el('input', { type: 'checkbox', id: id, role: 'switch', 'data-lets-cat': cat.key, className: 'lets-ck-switch' });
+				var input = el('input', { type: 'checkbox', id: id, role: 'switch', 'data-lets-cat': cat.key, className: 'lets-ck-switch', 'aria-describedby': id + '-desc' });
 				head.appendChild(label);
 				head.appendChild(input);
 			}
 			box.appendChild(head);
-			box.appendChild(el('p', { className: 'lets-ck-cat-desc' }, cat.description));
+			box.appendChild(el('p', { className: 'lets-ck-cat-desc', id: 'lets-ck-cat-' + cat.key + '-desc' }, cat.description));
 			if (cat.cookies && cat.cookies.length) {
 				var det = el('details', { className: 'lets-ck-cookies' });
 				det.appendChild(el('summary', {}, U.view_cookies + ' (' + cat.cookies.length + ')'));
@@ -382,6 +384,7 @@
 
 		dialog.appendChild(browserHelp());
 		dialog.appendChild(links());
+		dialog.appendChild(el('p', { className: 'lets-ck-receipt', 'aria-live': 'polite' }));
 		dialog.appendChild(buttons(null));
 		overlay.appendChild(dialog);
 
@@ -421,10 +424,33 @@
 		Array.prototype.forEach.call(prefsEl.querySelectorAll('input[data-lets-cat]'), function (i) {
 			i.checked = granted(i.getAttribute('data-lets-cat'));
 		});
+		showReceipt();
 		prefsEl.hidden = false;
 		document.documentElement.classList.add('lets-ck-open');
 		var target = focusCat ? prefsEl.querySelector('input[data-lets-cat="' + focusCat + '"]') : null;
 		(target || prefsEl.querySelector('.lets-ck-close')).focus();
+	}
+
+	// Código e data da escolha atual, para o visitante pedir comprovação
+	// ou exercer direitos (LGPD, arts. 8º e 18).
+	function showReceipt() {
+		var box = prefsEl && prefsEl.querySelector('.lets-ck-receipt');
+		if (!box) {
+			return;
+		}
+		box.textContent = '';
+		if (!state || !state.id || !U.your_code) {
+			box.hidden = true;
+			return;
+		}
+		var text = U.your_code.replace('%s', state.id);
+		if (state.t && U.choice_date) {
+			try {
+				text += ' ' + U.choice_date.replace('%s', new Date(state.t).toLocaleString(document.documentElement.lang || undefined));
+			} catch (e) { /* data fica de fora */ }
+		}
+		box.textContent = text;
+		box.hidden = false;
 	}
 
 	function closePrefs() {

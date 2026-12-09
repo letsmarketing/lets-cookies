@@ -320,6 +320,10 @@ class Lets_Cookies_Page_Blocker {
 	 */
 	public static function rules() {
 		$rules = array(
+			// Necessários: só entram na lista de cookies, nunca são bloqueados.
+			array( 'any', 'google.com/recaptcha', 'recaptcha', 'necessary' ),
+			array( 'any', 'gstatic.com/recaptcha', 'recaptcha', 'necessary' ),
+			array( 'any', 'recaptcha.net/recaptcha', 'recaptcha', 'necessary' ),
 			array( 'src', 'googletagmanager.com/gtag/js?id=AW-', 'google_ads', 'marketing' ),
 			array( 'src', 'googletagmanager.com/gtag/js', 'ga4', 'analytics' ),
 			array( 'src', 'googletagmanager.com/gtm.js', 'gtm', 'analytics' ),
@@ -390,7 +394,7 @@ class Lets_Cookies_Page_Blocker {
 			'#<noscript\b[^>]*>(.*?)</noscript\s*>#is',
 			function ( $m ) {
 				foreach ( Lets_Cookies_Page_Blocker::rules() as $rule ) {
-					if ( 'code' !== $rule[0] && false !== stripos( $m[1], $rule[1] ) ) {
+					if ( 'necessary' !== $rule[3] && 'code' !== $rule[0] && false !== stripos( $m[1], $rule[1] ) ) {
 						return '';
 					}
 				}
@@ -441,6 +445,10 @@ class Lets_Cookies_Page_Blocker {
 		self::$found[ $service ] = $category;
 		if ( self::is_loader( $service, $src, $code ) ) {
 			self::$counts[ $service ] = ( isset( self::$counts[ $service ] ) ? self::$counts[ $service ] : 0 ) + 1;
+		}
+		// Necessário (reCAPTCHA): fica registrado para a lista de cookies, mas roda sem esperar.
+		if ( 'necessary' === $category ) {
+			return $m[0];
 		}
 
 		// Categoria desligada no site: o serviço nunca é autorizado, mas continua bloqueado.
@@ -705,7 +713,10 @@ class Lets_Cookies_Health {
 			$via = array_merge( $via, $others );
 
 			$name = isset( $catalog[ $key ] ) ? $catalog[ $key ]['name'] : $key;
-			if ( 'necessary' !== $category && ! in_array( $category, $enabled, true ) ) {
+			if ( 'necessary' === $category ) {
+				$status = 'ok';
+				$text   = 'Necessário para o site funcionar: carrega sem pedir consentimento e aparece na lista de cookies.';
+			} elseif ( ! in_array( $category, $enabled, true ) ) {
 				$status = 'error';
 				$text   = sprintf( 'A categoria %s está desligada na aba Geral: esta ferramenta nunca vai rodar.', $labels[ $category ] );
 			} elseif ( $lets && ( $seen || isset( $loaders[ $key ] ) ) ) {
@@ -774,7 +785,97 @@ class Lets_Cookies_Health {
 		if ( '' === $s['policy_url'] ) {
 			$out[] = array( 'warning', 'Falta o link da Política de Cookies (logo abaixo): o banner fica sem o link para a política e para o exercício de direitos.' );
 		}
+		if ( '' === $s['rights_url'] ) {
+			$out[] = array( 'warning', 'Falta o link para exercer direitos (logo abaixo). A ANPD pede o contato do encarregado (DPO) publicado no site (Resolução CD/ANPD nº 18/2024): use a página do encarregado ou um mailto: com o e-mail dele.' );
+		}
+		$low = array();
+		if ( Lets_Cookies_Settings::contrast( $s['color_primary'], $s['color_button_text'] ) < 4.5 ) {
+			$low[] = 'botões';
+		}
+		if ( Lets_Cookies_Settings::contrast( $s['color_background'], $s['color_text'] ) < 4.5 ) {
+			$low[] = 'texto do banner';
+		}
+		if ( $low ) {
+			$out[] = array( 'warning', sprintf( 'Contraste abaixo de 4,5:1 (%s): parte dos visitantes não consegue ler o banner. Ajuste as cores logo abaixo.', implode( ' e ', $low ) ) );
+		}
+		$change = self::consent_change( $s );
+		if ( $change ) {
+			$out[] = array( 'warning', sprintf( 'Entraram ferramentas que pedem consentimento desde a versão %d da política: %s. Quem já aceitou não foi avisado delas. O Guia da ANPD pede novo consentimento quando a finalidade muda: use o botão "Pedir consentimento de novo".', (int) $s['policy_version'], implode( ', ', $change ) ) );
+		}
 		return $out;
+	}
+
+	const FINGERPRINT = 'lets_cookies_consent_services';
+
+	/**
+	 * Serviços que pedem consentimento hoje (sem os necessários), com seus cookies.
+	 *
+	 * @return array chave => [ nome, categoria, cookies ].
+	 */
+	public static function consent_services() {
+		$out = array();
+		foreach ( Lets_Cookies_Catalog::active_services() as $key => $service ) {
+			if ( 'necessary' === $service['category'] ) {
+				continue;
+			}
+			$names = array();
+			foreach ( (array) $service['cookies'] as $c ) {
+				$names[] = (string) $c[0];
+			}
+			sort( $names );
+			$out[ $key ] = array( $service['name'], $service['category'], $names );
+		}
+		ksort( $out );
+		return $out;
+	}
+
+	/**
+	 * Ferramentas que entraram depois da versão atual da política. A primeira
+	 * leitura de cada versão guarda o que estava ativo nela: aumentar a versão
+	 * (pelo botão ou à mão) é aceitar a lista nova.
+	 *
+	 * @param array      $s       Configurações.
+	 * @param array|null $current Serviços atuais (para testes).
+	 * @return array Nomes das ferramentas novas.
+	 */
+	public static function consent_change( $s, $current = null ) {
+		$current = null === $current ? self::consent_services() : $current;
+		$saved   = get_option( self::FINGERPRINT, array() );
+		$version = (int) $s['policy_version'];
+		if ( ! is_array( $saved ) || ! isset( $saved['version'], $saved['services'] ) || (int) $saved['version'] !== $version ) {
+			update_option( self::FINGERPRINT, array( 'version' => $version, 'services' => $current ), false );
+			return array();
+		}
+		$added = array();
+		foreach ( $current as $key => $info ) {
+			if ( ! isset( $saved['services'][ $key ] ) || $saved['services'][ $key ][1] !== $info[1] ) {
+				$added[] = $info[0];
+			}
+		}
+		return $added;
+	}
+
+	/**
+	 * Aumenta a versão da política e guarda a lista atual como aceita.
+	 *
+	 * @return int Versão nova.
+	 */
+	public static function bump_version() {
+		$opt     = get_option( Lets_Cookies_Settings::OPTION, array() );
+		$opt     = is_array( $opt ) ? $opt : array();
+		$s       = Lets_Cookies_Settings::get();
+		$version = (int) $s['policy_version'] + 1;
+		$opt['policy_version'] = $version;
+		// Grava só a versão: a limpeza do formulário mexeria em campos que não vieram nele.
+		$hook = 'sanitize_option_' . Lets_Cookies_Settings::OPTION;
+		$cb   = array( 'Lets_Cookies_Settings', 'sanitize' );
+		$had  = function_exists( 'remove_filter' ) && remove_filter( $hook, $cb );
+		update_option( Lets_Cookies_Settings::OPTION, $opt );
+		if ( $had ) {
+			add_filter( $hook, $cb );
+		}
+		update_option( self::FINGERPRINT, array( 'version' => $version, 'services' => self::consent_services() ), false );
+		return $version;
 	}
 
 	/**

@@ -28,6 +28,13 @@ class Lets_Cookies_Catalog {
 					array( 'lets_cookies_consent', 'Este site', 'Guarda a sua escolha sobre cookies, para o aviso não reaparecer a cada página.', '6 meses' ),
 				),
 			),
+			'recaptcha'    => array(
+				'name'     => 'Google reCAPTCHA',
+				'category' => 'necessary',
+				'cookies'  => array(
+					array( '_GRECAPTCHA', 'Google', 'Diferencia pessoas de robôs para proteger os formulários contra spam e fraude.', '6 meses', true, 'Tells people apart from bots to protect forms against spam and fraud.' ),
+				),
+			),
 			'ga4'          => array(
 				'name'     => 'Google Analytics',
 				'category' => 'analytics',
@@ -201,10 +208,15 @@ class Lets_Cookies_Catalog {
 		// Ferramentas que outros plugins ou o tema carregam, encontradas pelo bloqueio na página inteira.
 		if ( ! empty( $settings['page_blocking'] ) && class_exists( 'Lets_Cookies_Page_Blocker' ) ) {
 			foreach ( Lets_Cookies_Page_Blocker::detected() as $key => $info ) {
-				if ( isset( $all[ $key ] ) && ! isset( $active[ $key ] ) && in_array( $all[ $key ]['category'], $enabled, true ) ) {
+				if ( isset( $all[ $key ] ) && ! isset( $active[ $key ] ) && ( 'necessary' === $all[ $key ]['category'] || in_array( $all[ $key ]['category'], $enabled, true ) ) ) {
 					$active[ $key ] = $all[ $key ];
 				}
 			}
+		}
+
+		// reCAPTCHA marcado na aba Política: entra na lista mesmo antes de ser visto numa página.
+		if ( ! empty( $settings['policy']['recaptcha'] ) && isset( $all['recaptcha'] ) ) {
+			$active['recaptcha'] = $all['recaptcha'];
 		}
 
 		foreach ( self::custom_services() as $key => $service ) {

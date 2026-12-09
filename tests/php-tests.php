@@ -353,7 +353,7 @@ ok($r['ga4']['status']==='error' && strpos($r['ga4']['text'],'sem pedir')!==fals
 $r = Lets_Cookies_Health::services_report($s7b, array('rdstation'=>array('category'=>'marketing','seen'=>time()-10,'count'=>3)), array(), array('ok'=>true,'time'=>time(),'counts'=>array('rdstation'=>1)));
 ok($r['rdstation']['status']==='ok', 'verificação mais nova vale mais que a contagem antiga');
 $iss = Lets_Cookies_Health::site_issues($s7c, array('CookieYes'));
-ok($iss[0][0]==='error' && strpos($iss[0][1],'CookieYes')!==false && count($iss)===2, 'avisos gerais: outro gerenciador e bloqueio desligado');
+ok($iss[0][0]==='error' && strpos($iss[0][1],'CookieYes')!==false && strpos($iss[1][1],'bloqueio')!==false, 'avisos gerais: outro gerenciador e bloqueio desligado');
 ok(Lets_Cookies_Health::worst(array(), array(array('status'=>'ok')))==='ok' && Lets_Cookies_Health::worst(array(array('warning','x')), array(array('status'=>'ok')))==='warning' && Lets_Cookies_Health::worst(array(), array(array('status'=>'error')))==='error', 'resumo pega o pior estado');
 
 $pg = '<html><head><script src="https://d335luupugsy2.cloudfront.net/js/loader-scripts/a-loader.js"></script><script src="https://d335luupugsy2.cloudfront.net/js/loader-scripts/a-loader.js"></script>'
@@ -371,6 +371,33 @@ ok(Lets_Cookies_Page_Blocker::scan_requested(), 'verificação com o código cer
 $GLOBALS['transients']['lets_cookies_scan_token']=false;
 ok(!Lets_Cookies_Page_Blocker::scan_requested(), 'sem código guardado, nenhuma verificação');
 unset($_GET['lets_cookies_scan']);
+
+
+echo "Regras da ANPD (0.8.0)\n";
+$GLOBALS['opts']['lets_cookies_settings'] = array('enabled_categories'=>array('analytics','marketing'),'page_blocking'=>1,'policy_url'=>'https://site.test/p','rights_url'=>'','policy_version'=>3,'integrations'=>array('ga4'=>'G-ABC123')); $GLOBALS['opts']['lets_cookies_detected']=array();
+unset($GLOBALS['opts']['lets_cookies_consent_services']);
+$s8 = Lets_Cookies_Settings::get();
+$rc = Lets_Cookies_Page_Blocker::filter('<html><head><script src="https://www.google.com/recaptcha/api.js"></script></head><body><noscript><iframe src="https://www.google.com/recaptcha/api/fallback"></iframe></noscript></body></html>');
+ok(strpos($rc,'type="text/plain"')===false && strpos($rc,'recaptcha/api.js')!==false, 'reCAPTCHA não é bloqueado (necessário para os formulários)');
+ok(strpos($rc,'recaptcha/api/fallback')!==false, 'iframe do reCAPTCHA em <noscript> fica');
+ok(Lets_Cookies_Page_Blocker::counts()['recaptcha']===1, 'reCAPTCHA entra na lista do que o site usa');
+$cat = Lets_Cookies_Catalog::services();
+ok($cat['recaptcha']['category']==='necessary' && $cat['recaptcha']['cookies'][0][0]==='_GRECAPTCHA', 'reCAPTCHA no catálogo como necessário, com o cookie _GRECAPTCHA');
+$r8 = Lets_Cookies_Health::services_report($s8, array('recaptcha'=>array('category'=>'necessary','seen'=>time(),'count'=>1)), array());
+ok($r8['recaptcha']['status']==='ok' && strpos($r8['recaptcha']['text'],'Necessário')!==false, 'painel mostra o reCAPTCHA como necessário');
+$iss8 = Lets_Cookies_Health::site_issues($s8, array());
+ok((bool)array_filter($iss8, function($i){return strpos($i[1],'encarregado')!==false;}), 'sem canal de direitos: aviso do encarregado (Res. 18/2024)');
+$cur = array('ga4'=>array('Google Analytics','analytics',array('_ga')));
+ok(Lets_Cookies_Health::consent_change($s8,$cur)===array(), 'primeira leitura da versão guarda a lista sem avisar');
+$cur2 = $cur + array('meta'=>array('Meta Pixel','marketing',array('_fbp')));
+ok(Lets_Cookies_Health::consent_change($s8,$cur2)===array('Meta Pixel'), 'ferramenta nova depois da versão publicada: aviso para pedir consentimento de novo');
+ok(Lets_Cookies_Health::consent_change($s8,array())===array(), 'ferramenta que saiu não pede consentimento novo');
+$s8b=$s8; $s8b['policy_version']=4;
+ok(Lets_Cookies_Health::consent_change($s8b,$cur2)===array(), 'versão aumentada: a lista nova vira a aceita');
+$GLOBALS['opts']['lets_cookies_settings']['color_primary']='#ffff00'; $GLOBALS['opts']['lets_cookies_settings']['color_button_text']='#ffffff';
+$iss9 = Lets_Cookies_Health::site_issues(Lets_Cookies_Settings::get(), array());
+ok((bool)array_filter($iss9, function($i){return strpos($i[1],'Contraste')!==false;}), 'contraste baixo nos botões: aviso');
+ok(Lets_Cookies_Consent_Log::by_consent_id("x' OR 1=1")===array(), 'busca por código recusa o que não é UUID');
 
 echo $fail ? "\n$fail FALHA(S)\n" : "\nTodos os testes passaram\n";
 exit($fail?1:0);

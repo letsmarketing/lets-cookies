@@ -20,7 +20,21 @@ class Lets_Cookies_Admin {
 		add_action( 'admin_notices', array( __CLASS__, 'notices' ) );
 		add_action( 'admin_init', array( __CLASS__, 'redirect_old_url' ) );
 		add_action( 'admin_post_lets_cookies_scan', array( __CLASS__, 'handle_scan' ) );
+		add_action( 'admin_post_lets_cookies_bump', array( __CLASS__, 'handle_bump' ) );
 		add_action( 'admin_head', array( __CLASS__, 'admin_styles' ) );
+	}
+
+	/**
+	 * Botão "Pedir consentimento de novo": aumenta a versão da política.
+	 */
+	public static function handle_bump() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( 'Sem permissão.' );
+		}
+		check_admin_referer( 'lets_cookies_bump' );
+		Lets_Cookies_Health::bump_version();
+		wp_safe_redirect( add_query_arg( 'lc_bumped', '1', self::page_url() ) );
+		exit;
 	}
 
 	/**
@@ -224,6 +238,10 @@ class Lets_Cookies_Admin {
 							<?php $ratio = Lets_Cookies_Settings::contrast( $s['color_primary'], $s['color_button_text'] ); ?>
 							<p class="description">Contraste com a cor principal: <?php echo esc_html( number_format_i18n( $ratio, 1 ) ); ?>:1.
 							<?php if ( $ratio < 4.5 ) : ?><strong>Abaixo do mínimo recomendado (4,5:1): o texto dos botões fica difícil de ler.</strong><?php endif; ?></p>
+						<?php elseif ( 'color_background' === $key ) : ?>
+							<?php $ratio = Lets_Cookies_Settings::contrast( $s['color_background'], $s['color_text'] ); ?>
+							<p class="description">Contraste com a cor do texto: <?php echo esc_html( number_format_i18n( $ratio, 1 ) ); ?>:1.
+							<?php if ( $ratio < 4.5 ) : ?><strong>Abaixo do mínimo recomendado (4,5:1, WCAG AA): o texto do banner fica difícil de ler.</strong><?php endif; ?></p>
 						<?php endif; ?></td>
 					</tr>
 					<?php endforeach; ?>
@@ -381,9 +399,22 @@ class Lets_Cookies_Admin {
 				</p>
 			<?php endif; ?>
 
+			<?php if ( isset( $_GET['lc_bumped'] ) ) : // phpcs:ignore WordPress.Security.NonceVerification.Recommended ?>
+				<p class="lc-alert lc-alert-ok"><?php echo esc_html( sprintf( 'Versão da política aumentada para %d: o banner volta a pedir consentimento a todos os visitantes.', (int) $s['policy_version'] ) ); ?></p>
+			<?php endif; ?>
+
 			<?php foreach ( $issues as $i ) : ?>
 				<p class="lc-alert lc-alert-<?php echo esc_attr( $i[0] ); ?>"><?php echo esc_html( $i[1] ); ?></p>
 			<?php endforeach; ?>
+
+			<?php if ( Lets_Cookies_Health::consent_change( $s ) ) : ?>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="margin-top:8px">
+				<input type="hidden" name="action" value="lets_cookies_bump">
+				<?php wp_nonce_field( 'lets_cookies_bump' ); ?>
+				<button type="submit" class="button button-primary">Pedir consentimento de novo</button>
+				<span class="description" style="margin-left:8px">Aumenta a versão da política para <?php echo esc_html( (int) $s['policy_version'] + 1 ); ?>. Todos os visitantes veem o banner de novo.</span>
+			</form>
+			<?php endif; ?>
 
 			<?php if ( $report ) : ?>
 			<table class="widefat striped">
@@ -653,7 +684,21 @@ class Lets_Cookies_Admin {
 			<?php wp_nonce_field( 'lets_cookies_export' ); ?>
 			<?php submit_button( 'Exportar CSV', 'secondary', 'submit', false ); ?>
 		</form>
-		<h2>Últimos 50 registros</h2>
+		<?php
+		$search = isset( $_GET['lc_id'] ) ? strtolower( sanitize_text_field( wp_unslash( $_GET['lc_id'] ) ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( '' !== $search ) {
+			$rows = Lets_Cookies_Consent_Log::by_consent_id( $search );
+		}
+		?>
+		<form method="get" style="margin:16px 0">
+			<input type="hidden" name="page" value="<?php echo esc_attr( self::PAGE ); ?>">
+			<input type="hidden" name="tab" value="registro">
+			<label for="lc-id"><strong>Buscar pelo código do visitante</strong></label><br>
+			<input id="lc-id" type="search" class="regular-text code" name="lc_id" value="<?php echo esc_attr( $search ); ?>" placeholder="3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90">
+			<?php submit_button( 'Buscar', 'secondary', '', false ); ?>
+			<p class="description">O visitante vê esse código em "Preferências de cookies". Use quando ele pedir a comprovação das escolhas ou exercer direitos (LGPD, arts. 18 e 19: resposta completa em até 15 dias).</p>
+		</form>
+		<h2><?php echo '' !== $search ? esc_html( sprintf( 'Registros do código %s (%d)', $search, count( (array) $rows ) ) ) : 'Últimos 50 registros'; ?></h2>
 		<table class="widefat striped">
 			<thead><tr><th>Data (UTC)</th><th>ID do visitante</th><th>Ação</th><th>Analíticos</th><th>Conteúdo incorporado</th><th>Marketing</th><th>Versão</th><th>Página</th></tr></thead>
 			<tbody>

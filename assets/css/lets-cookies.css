@@ -107,6 +107,14 @@
 	outline-offset: 2px;
 }
 
+/* Código da escolha, no painel de preferências. */
+.lets-ck-receipt {
+	margin: 12px 0 0;
+	font-size: 12px;
+	opacity: .85;
+	word-break: break-all;
+}
+
 /* ---------- Preferências (2º nível) ---------- */
 
 .lets-ck-overlay {

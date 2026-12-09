@@ -201,6 +201,8 @@ class Lets_Cookies_Settings {
 				'embed_note'   => 'Requires consent to "Embedded content" cookies.',
 				'embed_open'   => 'Open on %s',
 				'embed_title'  => 'Content from %s',
+				'your_code'    => 'Code of your choice: %s. Quote it if you ask for proof of your choices or to exercise your rights.',
+				'choice_date'  => 'Last choice: %s.',
 			);
 		}
 		return array(
@@ -215,6 +217,8 @@ class Lets_Cookies_Settings {
 			'embed_note'   => 'Requer autorização dos cookies de “Conteúdo incorporado”.',
 			'embed_open'   => 'Abrir no %s',
 			'embed_title'  => 'Conteúdo de %s',
+			'your_code'    => 'Código da sua escolha: %s. Informe esse código se pedir a comprovação das suas escolhas ou for exercer seus direitos.',
+			'choice_date'  => 'Última escolha: %s.',
 		);
 	}
 

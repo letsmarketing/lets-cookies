@@ -163,6 +163,20 @@ await new Promise(r => setTimeout(r, 400));
   ok(mod && mod.type === 'module' && mod.async === false && mod.src === 'https://snap.licdn.com/x.js', 'script module volta como module e mantém a ordem (sem async)');
   ok(as && as.async === true, 'script com async no original continua async');
 
+  console.log('Acessibilidade e código da escolha (0.8.0)');
+  let w12 = await page(null, { config: { ui: { close: 'Fechar', view_cookies: 'Ver cookies', col_cookie: 'Cookie', col_provider: 'Provedor', col_purpose: 'Finalidade', col_duration: 'Prazo', your_code: 'Código da sua escolha: %s.', choice_date: 'Última escolha: %s.' } } });
+  const b12 = q(w12, '.lets-ck-banner');
+  ok(w12.document.body.firstElementChild === b12, 'banner é o primeiro elemento da página (teclado e leitor de tela chegam nele antes do conteúdo)');
+  ok(w12.document.getElementById(b12.getAttribute('aria-labelledby')) && w12.document.getElementById(b12.getAttribute('aria-describedby')), 'banner com título e texto ligados por aria-labelledby/aria-describedby');
+  click(w12, b12.querySelector('button[data-lets-action="customize"]'));
+  const sw12 = [...w12.document.querySelectorAll('.lets-ck-switch')];
+  ok(sw12.every(x => w12.document.getElementById(x.getAttribute('aria-describedby'))), 'cada chave lê a descrição da categoria');
+  ok(q(w12, '.lets-ck-receipt').hidden, 'sem escolha ainda, nenhum código aparece');
+  click(w12, [...q(w12, '.lets-ck-prefs').querySelectorAll('.lets-ck-actions button')][0]);
+  click(w12, q(w12, '#footer-link'));
+  const rc = q(w12, '.lets-ck-receipt');
+  ok(!rc.hidden && rc.textContent.includes('3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90'), 'depois da escolha, o painel mostra o código para pedir comprovação');
+
   console.log('Link do menu');
   let w11 = await page('lets_cookies_consent=' + encodeURIComponent(JSON.stringify({ v: 2, id: 'a', c: { analytics: false, embedded: false }, t: Date.now(), l: 1 })), { extra: '<ul><li class="menu-item lets-cookies-open"><a id="mi" href="https://site.test/en/#lets-cookies">Cookie preferences</a></li></ul>' });
   click(w11, q(w11, '#mi'));
