@@ -778,6 +778,23 @@ class Lets_Cookies_Health {
 	}
 
 	/**
+	 * Tira uma opção do cache em memória, para a próxima leitura ir ao banco.
+	 *
+	 * @param string $name Opção.
+	 */
+	private static function forget_cached_option( $name ) {
+		if ( ! function_exists( 'wp_cache_delete' ) ) {
+			return;
+		}
+		wp_cache_delete( $name, 'options' );
+		$notoptions = wp_cache_get( 'notoptions', 'options' );
+		if ( is_array( $notoptions ) && isset( $notoptions[ $name ] ) ) {
+			unset( $notoptions[ $name ] );
+			wp_cache_set( 'notoptions', $notoptions, 'options' );
+		}
+	}
+
+	/**
 	 * Visita a página inicial como um visitante, para atualizar a lista do
 	 * que o site carrega.
 	 *
@@ -798,6 +815,9 @@ class Lets_Cookies_Health {
 			)
 		);
 		delete_transient( self::TOKEN );
+		// A visita gravou a opção em outro processo: esquece a cópia em memória deste.
+		self::forget_cached_option( self::LAST_SCAN );
+		self::forget_cached_option( Lets_Cookies_Page_Blocker::DETECTED );
 		$after = get_option( self::LAST_SCAN, array() );
 		if ( is_array( $after ) && ! empty( $after['ok'] ) && ( ! is_array( $before ) || empty( $before['time'] ) || $after['time'] !== $before['time'] ) ) {
 			return $after;
