@@ -1,0 +1,879 @@
+From d4149b7d0d346edbb61039c3e4d127abdc74f168 Mon Sep 17 00:00:00 2001
+From: Thiemy Simabuco <tsimabuco@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 12:14:40 -0300
+Subject: [PATCH 1/2] =?UTF-8?q?0.7.0:=20situa=C3=A7=C3=A3o=20do=20site,=20?=
+ =?UTF-8?q?avisos=20de=20instala=C3=A7=C3=A3o=20dupla=20e=20de=20outro=20g?=
+ =?UTF-8?q?erenciador,=20ajuda=20para=20o=20time=20de=20performance?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_012PMVr6i4XaXNWtvxLaSEXT
+---
+ README.md                  |   4 +-
+ includes/class-admin.php   | 184 ++++++++++++++++--
+ includes/class-blocker.php | 371 ++++++++++++++++++++++++++++++++++++-
+ lets-cookies.php           |   4 +-
+ tests/php-tests.php        |  56 ++++++
+ uninstall.php              |   4 +
+ 6 files changed, 601 insertions(+), 22 deletions(-)
+
+diff --git a/README.md b/README.md
+index 91f85c9..a40e2a6 100644
+--- a/README.md
++++ b/README.md
+@@ -2,7 +2,7 @@
+ 
+ Plugin WordPress de banner de cookies e registro de consentimento (LGPD) da Lets Marketing.
+ 
+-**Status:** protótipo `0.6.0`, para testes em homologação. Não usar em produção antes do piloto e da revisão jurídica.
++**Status:** protótipo `0.7.0`, para testes em homologação. Não usar em produção antes do piloto e da revisão jurídica.
+ 
+ ## Princípios
+ 
+@@ -20,6 +20,8 @@ Os requisitos vêm do *Guia Orientativo Cookies e Proteção de Dados Pessoais*
+ - Integrações GA4, Google Tag Manager, Microsoft Clarity, RD Station, Google Ads, Meta Pixel e LinkedIn Insight: os scripts saem como `type="text/plain"` e só rodam após o consentimento da categoria.
+ - Google Consent Mode v2 (tudo negado por padrão) e API de consentimento do Clarity. A cada escolha, o evento `lets_cookies_consent` vai para o dataLayer, para gatilhos do Tag Manager.
+ - Bloqueio na página inteira: scripts e iframes que outros plugins ou o tema carregam por conta própria (Site Kit, plugin do RD Station, YouTube, AddToAny, Hotjar, Meta, LinkedIn, TikTok, Bing, Tag Manager colado no tema) viram `text/plain` com a categoria certa; pixels em `<noscript>` são retirados. O que for encontrado entra sozinho na lista de cookies. Exceções com o atributo `data-lets-ignore` ou o filtro `lets_cookies_block_rules`.
++- Situação do site (aba Geral): tabela com cada ferramenta encontrada, por onde ela entra (Integrações, Site Kit, plugin do RD Station, outro plugin ou o tema) e se está tudo certo. Avisa quando a ferramenta está instalada duas vezes, quando o código aparece repetido na página, quando a categoria está desligada e quando há outro gerenciador de cookies ativo (CookieYes, Complianz e outros, também com aviso em todo o painel). O botão "Verificar o site agora" abre a página inicial como um visitante e atualiza a lista.
++- Aba Integrações com instruções para o time de performance: onde achar cada ID e aviso no próprio campo quando a ferramenta já está instalada por outro caminho.
+ - Aba Serviços e cookies: cadastro de outras ferramentas (nome, categoria, empresa, cookies e script) e escolha dos provedores de vídeo/mapa usados no site, sem código no tema.
+ - Iframes de YouTube (trocado por youtube-nocookie), Vimeo, Spotify e Google Maps no conteúdo viram um aviso com o botão "Carregar conteúdo".
+ - Registro de consentimento em tabela própria: ID aleatório, data UTC, versão da política, escolha por categoria, IP truncado em HMAC e hash encadeado. Exportação CSV e limpeza automática pelo prazo configurado.
+diff --git a/includes/class-admin.php b/includes/class-admin.php
+index 07b4c87..a91dc72 100644
+--- a/includes/class-admin.php
++++ b/includes/class-admin.php
+@@ -19,6 +19,21 @@ class Lets_Cookies_Admin {
+ 		add_filter( 'plugin_action_links_' . plugin_basename( LETS_COOKIES_FILE ), array( __CLASS__, 'action_links' ) );
+ 		add_action( 'admin_notices', array( __CLASS__, 'notices' ) );
+ 		add_action( 'admin_init', array( __CLASS__, 'redirect_old_url' ) );
++		add_action( 'admin_post_lets_cookies_scan', array( __CLASS__, 'handle_scan' ) );
++		add_action( 'admin_head', array( __CLASS__, 'admin_styles' ) );
++	}
++
++	/**
++	 * Botão "Verificar o site agora".
++	 */
++	public static function handle_scan() {
++		if ( ! current_user_can( 'manage_options' ) ) {
++			wp_die( 'Sem permissão.' );
++		}
++		check_admin_referer( 'lets_cookies_scan' );
++		Lets_Cookies_Health::run_scan();
++		wp_safe_redirect( add_query_arg( 'lc_scanned', '1', self::page_url() ) );
++		exit;
+ 	}
+ 
+ 	/**
+@@ -64,8 +79,17 @@ class Lets_Cookies_Admin {
+ 		if ( ! current_user_can( 'manage_options' ) ) {
+ 			return;
+ 		}
+-		$s = Lets_Cookies_Settings::get();
+-		if ( '' === $s['policy_url'] ) {
++		$s         = Lets_Cookies_Settings::get();
++		$conflicts = Lets_Cookies_Health::conflicts();
++		if ( $conflicts ) {
++			printf(
++				'<div class="notice notice-error"><p><strong>Lets Cookies:</strong> %s também está ativo. Dois gerenciadores de cookies no mesmo site brigam entre si: deixe só um. <a href="%s">Ver a situação do site</a>.</p></div>',
++				esc_html( implode( ', ', $conflicts ) ),
++				esc_url( self::page_url() )
++			);
++		}
++		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
++		if ( '' === $s['policy_url'] && ! ( $screen && false !== strpos( (string) $screen->id, self::PAGE ) ) ) {
+ 			printf(
+ 				'<div class="notice notice-warning"><p><strong>Lets Cookies:</strong> preencha o link da Política de Cookies em <a href="%s">Lets Cookies &gt; Geral</a>. Sem ele, o banner fica sem o link para a política e para o exercício de direitos.</p></div>',
+ 				esc_url( self::page_url() )
+@@ -124,6 +148,10 @@ class Lets_Cookies_Admin {
+ 				<?php endforeach; ?>
+ 			</nav>
+ 
++			<?php if ( 'geral' === $tab ) : ?>
++				<?php self::render_status( $s ); ?>
++			<?php endif; ?>
++
+ 			<?php if ( 'registro' === $tab ) : ?>
+ 				<?php self::render_log(); ?>
+ 			<?php else : ?>
+@@ -257,24 +285,38 @@ class Lets_Cookies_Admin {
+ 
+ 				<?php elseif ( 'integracoes' === $tab ) : ?>
+ 					<?php
+-					$fields = array(
+-						'ga4'        => array( 'Google Analytics 4', 'G-XXXXXXXXXX', 'Analíticos' ),
+-						'gtm'        => array( 'Google Tag Manager', 'GTM-XXXXXXX', 'Analíticos. As tags de anúncio dentro do contêiner seguem o Consent Mode e só gravam cookies com Marketing autorizado' ),
+-						'clarity'    => array( 'Microsoft Clarity', 'abcdefghij', 'Analíticos' ),
+-						'rdstation'  => array( 'RD Station (código do loader)', 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx', 'Marketing' ),
+-						'google_ads' => array( 'Google Ads (tag de conversão)', 'AW-123456789', 'Marketing' ),
+-						'meta'      => array( 'Meta Pixel', '123456789012345', 'Marketing' ),
+-						'linkedin'  => array( 'LinkedIn Insight (partner ID)', '1234567', 'Marketing' ),
+-					);
++					$fields  = self::integration_fields();
++					$loaders = Lets_Cookies_Health::plugin_loaders();
++					$report  = Lets_Cookies_Health::services_report( $s, Lets_Cookies_Page_Blocker::detected(), $loaders, get_option( Lets_Cookies_Health::LAST_SCAN, null ) );
++					?>
++					<tr><td colspan="2" style="padding-left:0">
++						<div class="lc-box">
++							<p><strong>Como instalar as ferramentas de medição e marketing</strong></p>
++							<ol>
++								<li><strong>Uma ferramenta, um caminho.</strong> Cole o ID aqui <em>ou</em> instale do jeito de sempre (Site Kit, plugin do RD Station, dentro do Tag Manager). Nunca pelos dois: a ferramenta carrega duas vezes e os números dobram.</li>
++								<li><strong>Nada de outro plugin de cookies</strong> (CookieYes, Complianz etc.). O Lets Cookies já faz o banner, e dois banners brigam entre si.</li>
++								<li><strong>Instalou fora daqui?</strong> Tudo bem: o Lets Cookies segura a ferramenta até o consentimento. Confira em <a href="<?php echo esc_url( self::page_url() ); ?>">Geral &gt; Situação do site</a>, com o botão "Verificar o site agora".</li>
++							</ol>
++						</div>
++					</td></tr>
++					<?php
+ 					foreach ( $fields as $key => $f ) :
++						$row = isset( $report[ $key ] ) ? $report[ $key ] : null;
+ 						?>
+ 					<tr>
+ 						<th scope="row"><label for="lc-i-<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $f[0] ); ?></label></th>
+ 						<td><input id="lc-i-<?php echo esc_attr( $key ); ?>" type="text" class="regular-text code" name="<?php echo esc_attr( self::field_name( 'integrations', $key ) ); ?>" value="<?php echo esc_attr( $s['integrations'][ $key ] ); ?>" placeholder="<?php echo esc_attr( $f[1] ); ?>">
+-						<p class="description">Categoria: <?php echo esc_html( $f[2] ); ?>. Só carrega depois do consentimento. A categoria precisa estar ativa na aba Geral.</p></td>
++						<p class="description"><strong>Onde achar:</strong> <?php echo esc_html( $f[3] ); ?></p>
++						<p class="description">Categoria: <?php echo esc_html( $f[2] ); ?>. Só carrega depois do consentimento.</p>
++						<?php if ( $row && 'ok' !== $row['status'] ) : ?>
++							<p class="lc-alert lc-alert-<?php echo esc_attr( $row['status'] ); ?>"><?php echo esc_html( $row['text'] ); ?></p>
++						<?php elseif ( '' === $s['integrations'][ $key ] && $row ) : ?>
++							<p class="description">Já instalada por <?php echo esc_html( implode( ', ', $row['via'] ) ); ?>: deixe este campo vazio.</p>
++						<?php endif; ?>
++						</td>
+ 					</tr>
+ 					<?php endforeach; ?>
+-					<tr><td colspan="2"><p><strong>Regra da Lets:</strong> nenhum código de rastreamento colado direto no tema. Se o site já carrega uma dessas ferramentas por outro plugin (Site Kit, plugin do RD Station), desligue lá antes de preencher aqui, para não carregar duas vezes. Ferramentas que não estão na lista entram na aba <a href="<?php echo esc_url( self::page_url( 'servicos' ) ); ?>">Serviços e cookies</a>.</p></td></tr>
++					<tr><td colspan="2"><p>Ferramentas que não estão na lista (Hotjar, TikTok, chat etc.) entram na aba <a href="<?php echo esc_url( self::page_url( 'servicos' ) ); ?>">Serviços e cookies</a>.</p></td></tr>
+ 
+ 				<?php elseif ( 'servicos' === $tab ) : ?>
+ 					<?php self::render_services( $s, $labels ); ?>
+@@ -290,6 +332,117 @@ class Lets_Cookies_Admin {
+ 		<?php
+ 	}
+ 
++	/**
++	 * Campos da aba Integrações: rótulo, exemplo, categoria e onde achar o ID.
++	 *
++	 * @return array
++	 */
++	private static function integration_fields() {
++		return array(
++			'ga4'        => array( 'Google Analytics 4', 'G-XXXXXXXXXX', 'Analíticos', 'no Google Analytics, Administrador > Fluxos de dados > clique no site > "ID da métrica" (começa com G-).' ),
++			'gtm'        => array( 'Google Tag Manager', 'GTM-XXXXXXX', 'Analíticos. As tags de anúncio dentro do contêiner seguem o Consent Mode e só gravam cookies com Marketing autorizado', 'no Tag Manager, o código no topo da tela, ao lado do nome do contêiner (começa com GTM-).' ),
++			'clarity'    => array( 'Microsoft Clarity', 'abcdefghij', 'Analíticos', 'no Clarity, Configurações > Visão geral > "ID do projeto" (10 letras e números).' ),
++			'rdstation'  => array( 'RD Station (código de monitoramento)', 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx', 'Marketing', 'no RD Station, Integrações > Código de monitoramento: é o trecho entre /loader-scripts/ e /loader.js. Se o plugin do RD Station já estiver com o código ligado, deixe este campo vazio.' ),
++			'google_ads' => array( 'Google Ads (tag de conversão)', 'AW-123456789', 'Marketing', 'no Google Ads, Metas > Conversões > a ação > Configurar tag > "ID de conversão" (começa com AW-). Se as conversões já estão no Tag Manager, deixe vazio.' ),
++			'meta'       => array( 'Meta Pixel', '123456789012345', 'Marketing', 'no Gerenciador de Eventos da Meta, Fontes de dados > o pixel > "ID" (15 ou 16 números).' ),
++			'linkedin'   => array( 'LinkedIn Insight (partner ID)', '1234567', 'Marketing', 'no LinkedIn Campaign Manager, Dados > Insight Tag > Gerenciar Insight Tag > "Partner ID" (só números).' ),
++		);
++	}
++
++	/**
++	 * Situação do site, no topo da aba Geral.
++	 *
++	 * @param array $s Configurações.
++	 */
++	private static function render_status( $s ) {
++		$conflicts = Lets_Cookies_Health::conflicts();
++		$issues    = Lets_Cookies_Health::site_issues( $s, $conflicts );
++		$scan      = get_option( Lets_Cookies_Health::LAST_SCAN, null );
++		$report    = Lets_Cookies_Health::services_report( $s, Lets_Cookies_Page_Blocker::detected(), Lets_Cookies_Health::plugin_loaders(), $scan );
++		$worst     = Lets_Cookies_Health::worst( $issues, $report );
++		$icons     = array(
++			'ok'      => array( 'yes-alt', '#00a32a', 'Tudo certo' ),
++			'warning' => array( 'warning', '#dba617', 'Atenção' ),
++			'error'   => array( 'dismiss', '#d63638', 'Corrigir' ),
++		);
++		$summary   = array(
++			'ok'      => 'Tudo certo: as ferramentas encontradas só carregam depois do consentimento.',
++			'warning' => 'Quase lá: veja os avisos abaixo.',
++			'error'   => 'Há itens para corrigir antes de o site ir para o ar.',
++		);
++		?>
++		<div class="lc-status" style="--lc-c:<?php echo esc_attr( $icons[ $worst ][1] ); ?>">
++			<h2><span class="dashicons dashicons-<?php echo esc_attr( $icons[ $worst ][0] ); ?>" style="color:<?php echo esc_attr( $icons[ $worst ][1] ); ?>"></span>Situação do site</h2>
++			<p style="margin:0"><?php echo esc_html( $summary[ $worst ] ); ?></p>
++
++			<?php if ( isset( $_GET['lc_scanned'] ) && is_array( $scan ) ) : // phpcs:ignore WordPress.Security.NonceVerification.Recommended ?>
++				<p class="lc-alert <?php echo $scan['ok'] ? 'lc-alert-ok' : 'lc-alert-error'; ?>">
++					<?php echo $scan['ok'] ? esc_html( sprintf( 'Verificação feita: %d ferramenta(s) encontrada(s) na página inicial.', count( (array) $scan['found'] ) ) ) : esc_html( $scan['error'] ); ?>
++				</p>
++			<?php endif; ?>
++
++			<?php foreach ( $issues as $i ) : ?>
++				<p class="lc-alert lc-alert-<?php echo esc_attr( $i[0] ); ?>"><?php echo esc_html( $i[1] ); ?></p>
++			<?php endforeach; ?>
++
++			<?php if ( $report ) : ?>
++			<table class="widefat striped">
++				<thead><tr><th>Ferramenta</th><th>Instalada por</th><th>Categoria</th><th>Situação</th></tr></thead>
++				<tbody>
++				<?php foreach ( $report as $r ) : ?>
++					<tr>
++						<td><strong><?php echo esc_html( $r['name'] ); ?></strong></td>
++						<td><?php echo esc_html( implode( ' + ', $r['via'] ) ); ?></td>
++						<td><?php echo esc_html( $r['category'] ); ?></td>
++						<td><span class="dashicons dashicons-<?php echo esc_attr( $icons[ $r['status'] ][0] ); ?>" style="color:<?php echo esc_attr( $icons[ $r['status'] ][1] ); ?>" aria-label="<?php echo esc_attr( $icons[ $r['status'] ][2] ); ?>"></span><?php echo esc_html( $r['text'] ); ?></td>
++					</tr>
++				<?php endforeach; ?>
++				</tbody>
++			</table>
++			<?php else : ?>
++				<p>Nenhuma ferramenta de medição ou marketing encontrada até agora.</p>
++			<?php endif; ?>
++
++			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="margin-top:12px">
++				<input type="hidden" name="action" value="lets_cookies_scan">
++				<?php wp_nonce_field( 'lets_cookies_scan' ); ?>
++				<button type="submit" class="button">Verificar o site agora</button>
++				<span class="description" style="margin-left:8px">
++				<?php
++				if ( is_array( $scan ) && ! empty( $scan['time'] ) ) {
++					echo esc_html( 'Última verificação: ' . wp_date( 'd/m/Y \à\s H:i', $scan['time'] ) . '. ' );
++				}
++				?>
++				Abre a página inicial como um visitante e lista o que ela carrega. Rode depois de instalar ou tirar uma ferramenta.</span>
++			</form>
++		</div>
++		<?php
++	}
++
++	/**
++	 * Estilos do painel (situação, avisos e caixa de instruções).
++	 */
++	public static function admin_styles() {
++		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
++		if ( ! $screen || false === strpos( (string) $screen->id, self::PAGE ) ) {
++			return;
++		}
++		?>
++		<style>
++			.lc-status{background:#fff;border:1px solid #c3c4c7;border-left:4px solid var(--lc-c);padding:12px 16px;margin:16px 0;max-width:1000px}
++			.lc-status h2{margin:0 0 4px;font-size:15px;display:flex;align-items:center;gap:4px}
++			.lc-status table{margin-top:12px}
++			.lc-status td .dashicons{margin-right:4px}
++			.lc-box{background:#f6f7f7;border:1px solid #dcdcde;padding:4px 16px;max-width:900px}
++			.lc-box li{margin-bottom:6px}
++			.lc-alert{padding:6px 10px;border-left:4px solid;margin:8px 0 0;max-width:720px}
++			.lc-alert-error{border-color:#d63638;background:#fcf0f1}
++			.lc-alert-warning{border-color:#dba617;background:#fcf9e8}
++			.lc-alert-ok{border-color:#00a32a;background:#edfaef}
++		</style>
++		<?php
++	}
++
+ 	/**
+ 	 * Repete como campos ocultos os valores das abas que não estão na tela,
+ 	 * já que o formulário grava a opção inteira de uma vez.
+@@ -464,8 +617,9 @@ class Lets_Cookies_Admin {
+ 					<?php endforeach; ?>
+ 				</select>
+ 				<input type="text" class="regular-text" name="<?php echo esc_attr( $name . '[provider]' ); ?>" value="<?php echo esc_attr( $row['provider'] ); ?>" placeholder="Empresa responsável (ex.: Hotjar Ltd.)" aria-label="Empresa responsável"></p>
+-				<p><label for="<?php echo esc_attr( $id ); ?>-cookies">Cookies, um por linha: <code>nome | finalidade | prazo | finalidade em inglês (opcional)</code></label><br>
+-				<textarea id="<?php echo esc_attr( $id ); ?>-cookies" class="large-text code" rows="3" name="<?php echo esc_attr( $name . '[cookies]' ); ?>" placeholder="_hjSessionUser_123 | Identifica o visitante entre as visitas. | 1 ano"><?php echo esc_textarea( implode( "\n", $cookies ) ); ?></textarea></p>
++				<p><label for="<?php echo esc_attr( $id ); ?>-cookies"><strong>Cookies</strong>, um por linha, com as partes separadas por uma barra vertical <code>|</code>:</label><br>
++				<span class="description">nome do cookie | para que serve | por quanto tempo fica | para que serve, em inglês (opcional). A lista costuma estar na página de privacidade ou de cookies da própria ferramenta. Na dúvida, abra o site, aceite tudo e veja os cookies em F12 &gt; Aplicativo &gt; Cookies.</span><br>
++				<textarea id="<?php echo esc_attr( $id ); ?>-cookies" class="large-text code" rows="3" name="<?php echo esc_attr( $name . '[cookies]' ); ?>" placeholder="_hjSessionUser_123 | Identifica o visitante entre as visitas. | 1 ano&#10;_hjSession_123 | Agrupa as páginas de uma mesma visita. | 30 minutos"><?php echo esc_textarea( implode( "\n", $cookies ) ); ?></textarea></p>
+ 				<?php if ( $can_code ) : ?>
+ 				<p><label for="<?php echo esc_attr( $id ); ?>-script">Script (opcional): endereço <code>https://…</code> ou o código fornecido pela ferramenta</label><br>
+ 				<textarea id="<?php echo esc_attr( $id ); ?>-script" class="large-text code" rows="3" name="<?php echo esc_attr( $name . '[script]' ); ?>"><?php echo esc_textarea( $script ); ?></textarea>
+diff --git a/includes/class-blocker.php b/includes/class-blocker.php
+index a20ad83..c80b9e4 100644
+--- a/includes/class-blocker.php
++++ b/includes/class-blocker.php
+@@ -217,6 +217,12 @@ class Lets_Cookies_Page_Blocker {
+ 	/** Serviços encontrados na página atual. */
+ 	private static $found = array();
+ 
++	/** Quantas vezes o carregador de cada serviço aparece na página atual. */
++	private static $counts = array();
++
++	/** Visita de verificação pedida pelo painel (botão "Verificar o site agora"). */
++	private static $scan = false;
++
+ 	public static function init() {
+ 		add_action( 'template_redirect', array( __CLASS__, 'start' ), 0 );
+ 	}
+@@ -226,6 +232,14 @@ class Lets_Cookies_Page_Blocker {
+ 	 */
+ 	public static function start() {
+ 		$settings = Lets_Cookies_Settings::get();
++		if ( self::scan_requested() && ! is_admin() && ! is_feed() ) {
++			self::$scan = true;
++			if ( function_exists( 'nocache_headers' ) ) {
++				nocache_headers();
++			}
++			ob_start( array( __CLASS__, 'finish' ) );
++			return;
++		}
+ 		if ( empty( $settings['page_blocking'] ) || is_admin() || is_feed() || ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) || ( function_exists( 'is_customize_preview' ) && is_customize_preview() ) ) {
+ 			return;
+ 		}
+@@ -246,10 +260,41 @@ class Lets_Cookies_Page_Blocker {
+ 			return $html;
+ 		}
+ 		$out = self::filter( $html );
+-		self::remember( self::$found );
++		self::remember( self::$found, self::$scan );
++		if ( self::$scan ) {
++			update_option(
++				Lets_Cookies_Health::LAST_SCAN,
++				array(
++					'time'   => time(),
++					'ok'     => true,
++					'found'  => self::$found,
++					'counts' => self::$counts,
++				),
++				false
++			);
++			$settings = Lets_Cookies_Settings::get();
++			if ( empty( $settings['page_blocking'] ) ) {
++				return $html;
++			}
++		}
+ 		return $out;
+ 	}
+ 
++	/**
++	 * A visita de verificação traz um código de uso único, criado pelo painel
++	 * e válido por poucos minutos.
++	 *
++	 * @return bool
++	 */
++	public static function scan_requested() {
++		if ( empty( $_GET[ Lets_Cookies_Health::SCAN_ARG ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
++			return false;
++		}
++		$token = get_transient( Lets_Cookies_Health::TOKEN );
++		$given = (string) wp_unslash( $_GET[ Lets_Cookies_Health::SCAN_ARG ] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
++		return is_string( $token ) && '' !== $token && hash_equals( $token, $given );
++	}
++
+ 	/**
+ 	 * Só mexe em respostas HTML.
+ 	 *
+@@ -335,7 +380,8 @@ class Lets_Cookies_Page_Blocker {
+ 	 * @return string
+ 	 */
+ 	public static function filter( $html ) {
+-		self::$found = array();
++		self::$found  = array();
++		self::$counts = array();
+ 
+ 		$html = preg_replace_callback( '#<script\b([^>]*)>(.*?)</script\s*>#is', array( __CLASS__, 'script_tag' ), $html );
+ 
+@@ -393,6 +439,9 @@ class Lets_Cookies_Page_Blocker {
+ 		}
+ 		list( $service, $category ) = $hit;
+ 		self::$found[ $service ] = $category;
++		if ( self::is_loader( $service, $src, $code ) ) {
++			self::$counts[ $service ] = ( isset( self::$counts[ $service ] ) ? self::$counts[ $service ] : 0 ) + 1;
++		}
+ 
+ 		// Categoria desligada no site: o serviço nunca é autorizado, mas continua bloqueado.
+ 		$new = preg_replace( '#\stype\s*=\s*(["\'])[^"\']*\1|\stype\s*=\s*[^\s>]+#i', '', ' ' . $attrs );
+@@ -414,7 +463,37 @@ class Lets_Cookies_Page_Blocker {
+ 	 *
+ 	 * @param array $found serviço => categoria.
+ 	 */
+-	private static function remember( $found ) {
++	/**
++	 * Diz se o script carrega a ferramenta (e não só a chama, como um
++	 * fbq('track') solto). Serve para contar instalações repetidas.
++	 *
++	 * @param string $service Serviço.
++	 * @param string $src     Endereço do script.
++	 * @param string $code    Código inline.
++	 * @return bool
++	 */
++	private static function is_loader( $service, $src, $code ) {
++		if ( '' !== $src ) {
++			return true;
++		}
++		foreach ( self::rules() as $rule ) {
++			if ( $rule[2] === $service && 'src' !== $rule[0] && preg_match( '#[./]#', $rule[1] ) && false !== stripos( $code, $rule[1] ) ) {
++				return true;
++			}
++		}
++		return false;
++	}
++
++	/**
++	 * Quantas vezes cada serviço apareceu na última página filtrada.
++	 *
++	 * @return array
++	 */
++	public static function counts() {
++		return self::$counts;
++	}
++
++	private static function remember( $found, $force = false ) {
+ 		if ( ! $found ) {
+ 			return;
+ 		}
+@@ -423,11 +502,13 @@ class Lets_Cookies_Page_Blocker {
+ 		$now     = time();
+ 		$changed = false;
+ 		foreach ( $found as $service => $category ) {
+-			if ( ! isset( $saved[ $service ] ) || $saved[ $service ]['seen'] < $now - DAY_IN_SECONDS ) {
++			$count = isset( self::$counts[ $service ] ) ? self::$counts[ $service ] : 0;
++			if ( $force || ! isset( $saved[ $service ] ) || $saved[ $service ]['seen'] < $now - DAY_IN_SECONDS || ( isset( $saved[ $service ]['count'] ) ? $saved[ $service ]['count'] : 0 ) < $count ) {
+ 				$saved[ $service ] = array(
+ 					'category' => $category,
+ 					'seen'     => $now,
+ 					'first'    => isset( $saved[ $service ]['first'] ) ? $saved[ $service ]['first'] : $now,
++					'count'    => $count,
+ 				);
+ 				$changed           = true;
+ 			}
+@@ -453,3 +534,285 @@ class Lets_Cookies_Page_Blocker {
+ 		return $out;
+ 	}
+ }
++
++/**
++ * Situação do site para o painel: o que está instalado, por onde, e o que
++ * pode dar errado (código duplicado, outro gerenciador de cookies, categoria
++ * desligada). Também fica neste arquivo por causa do editor de plugins.
++ */
++class Lets_Cookies_Health {
++
++	const LAST_SCAN = 'lets_cookies_last_scan';
++	const TOKEN     = 'lets_cookies_scan_token';
++	const SCAN_ARG  = 'lets_cookies_scan';
++
++	/**
++	 * Gerenciadores de cookies conhecidos, pela pasta do plugin.
++	 *
++	 * @return array
++	 */
++	public static function consent_plugins() {
++		return array(
++			'cookie-law-info'                        => 'CookieYes',
++			'complianz-gdpr'                         => 'Complianz',
++			'complianz-gdpr-premium'                 => 'Complianz',
++			'cookiebot'                              => 'Cookiebot',
++			'cookie-notice'                          => 'Cookie Notice',
++			'gdpr-cookie-compliance'                 => 'GDPR Cookie Compliance',
++			'gdpr-cookie-consent'                    => 'WP Cookie Consent',
++			'real-cookie-banner'                     => 'Real Cookie Banner',
++			'real-cookie-banner-pro'                 => 'Real Cookie Banner',
++			'borlabs-cookie'                         => 'Borlabs Cookie',
++			'iubenda-cookie-law-solution'            => 'iubenda',
++			'uk-cookie-consent'                      => 'Termly',
++			'cookie-script-com'                      => 'Cookie-Script',
++			'beautiful-and-responsive-cookie-consent' => 'Beautiful Cookie Consent Banner',
++			'wpconsent-cookies-banner-privacy-suite' => 'WPConsent',
++		);
++	}
++
++	/**
++	 * Plugins que costumam carregar uma das ferramentas da aba Integrações.
++	 * serviço => [ pasta => nome ].
++	 *
++	 * @return array
++	 */
++	public static function loader_plugins() {
++		return array(
++			'gtm'       => array( 'duracelltomi-google-tag-manager' => 'GTM4WP' ),
++			'rdstation' => array(
++				'integracao-rd-station' => 'plugin RD Station',
++				'rd-station'            => 'plugin RD Station',
++			),
++			'meta'      => array(
++				'pixelyoursite'          => 'PixelYourSite',
++				'official-facebook-pixel' => 'Meta Pixel for WordPress',
++			),
++			'clarity'   => array( 'microsoft-clarity' => 'plugin Microsoft Clarity' ),
++		);
++	}
++
++	/**
++	 * Pastas dos plugins ativos.
++	 *
++	 * @return array
++	 */
++	public static function active_dirs() {
++		$list = (array) get_option( 'active_plugins', array() );
++		if ( function_exists( 'is_multisite' ) && is_multisite() && function_exists( 'get_site_option' ) ) {
++			$list = array_merge( $list, array_keys( (array) get_site_option( 'active_sitewide_plugins', array() ) ) );
++		}
++		$dirs = array();
++		foreach ( $list as $file ) {
++			$dirs[] = strtok( (string) $file, '/' );
++		}
++		return array_values( array_unique( $dirs ) );
++	}
++
++	/**
++	 * Outros gerenciadores de cookies ativos.
++	 *
++	 * @param array|null $dirs Pastas ativas (para testes).
++	 * @return array Nomes.
++	 */
++	public static function conflicts( $dirs = null ) {
++		$dirs  = null === $dirs ? self::active_dirs() : $dirs;
++		$known = self::consent_plugins();
++		$out   = array();
++		foreach ( $dirs as $dir ) {
++			if ( isset( $known[ $dir ] ) ) {
++				$out[] = $known[ $dir ];
++			}
++		}
++		return array_values( array_unique( $out ) );
++	}
++
++	/**
++	 * Plugins ativos que carregam cada serviço por conta própria.
++	 *
++	 * @param array|null $dirs Pastas ativas (para testes).
++	 * @return array serviço => [ nomes ].
++	 */
++	public static function plugin_loaders( $dirs = null ) {
++		$dirs = null === $dirs ? self::active_dirs() : $dirs;
++		$out  = array();
++		foreach ( self::loader_plugins() as $service => $plugins ) {
++			foreach ( $plugins as $dir => $label ) {
++				if ( in_array( $dir, $dirs, true ) ) {
++					$out[ $service ][] = $label;
++				}
++			}
++		}
++		// Site Kit: só conta os módulos ligados que imprimem a tag no site.
++		if ( in_array( 'google-site-kit', $dirs, true ) ) {
++			$modules = (array) get_option( 'googlesitekit_active_modules', array() );
++			$ga      = get_option( 'googlesitekit_analytics-4_settings', array() );
++			$ga_tag  = ! is_array( $ga ) || ! isset( $ga['useSnippet'] ) || $ga['useSnippet'];
++			if ( in_array( 'analytics-4', $modules, true ) && $ga_tag ) {
++				$out['ga4'][] = 'Site Kit';
++			}
++			$tm = get_option( 'googlesitekit_tagmanager_settings', array() );
++			if ( in_array( 'tagmanager', $modules, true ) && ( ! is_array( $tm ) || ! isset( $tm['useSnippet'] ) || $tm['useSnippet'] ) ) {
++				$out['gtm'][] = 'Site Kit';
++			}
++			if ( in_array( 'ads', $modules, true ) ) {
++				$out['google_ads'][] = 'Site Kit';
++			}
++		}
++		foreach ( $out as $service => $labels ) {
++			$out[ $service ] = array_values( array_unique( $labels ) );
++		}
++		return $out;
++	}
++
++	/**
++	 * Uma linha por ferramenta, com por onde ela entra e a situação.
++	 *
++	 * @param array      $s        Configurações.
++	 * @param array      $detected Serviços vistos nas páginas.
++	 * @param array      $loaders  Plugins que carregam cada serviço.
++	 * @param array|null $scan     Última verificação.
++	 * @return array
++	 */
++	public static function services_report( $s, $detected, $loaders, $scan = null ) {
++		$catalog = Lets_Cookies_Catalog::services();
++		$labels  = Lets_Cookies_Settings::category_labels();
++		$enabled = Lets_Cookies_Settings::enabled_categories();
++		$keys    = array();
++		foreach ( (array) $s['integrations'] as $key => $value ) {
++			if ( '' !== trim( (string) $value ) ) {
++				$keys[] = $key;
++			}
++		}
++		$keys = array_values( array_unique( array_merge( $keys, array_keys( $detected ), array_keys( $loaders ) ) ) );
++		$rows = array();
++		foreach ( $keys as $key ) {
++			$lets     = '' !== trim( (string) ( isset( $s['integrations'][ $key ] ) ? $s['integrations'][ $key ] : '' ) );
++			$seen     = isset( $detected[ $key ] );
++			$category = $seen ? $detected[ $key ]['category'] : ( isset( $catalog[ $key ] ) ? $catalog[ $key ]['category'] : 'marketing' );
++			$count    = $seen && isset( $detected[ $key ]['count'] ) ? (int) $detected[ $key ]['count'] : 0;
++			if ( is_array( $scan ) && ! empty( $scan['ok'] ) && $seen && $scan['time'] >= $detected[ $key ]['seen'] - 60 ) {
++				$count = isset( $scan['counts'][ $key ] ) ? (int) $scan['counts'][ $key ] : $count;
++			}
++			$others = isset( $loaders[ $key ] ) ? $loaders[ $key ] : array();
++			if ( $seen && ! $others ) {
++				$others = array( 'outro plugin ou o tema' );
++			}
++			$via = array();
++			if ( $lets ) {
++				$via[] = 'Lets Cookies (Integrações)';
++			}
++			$via = array_merge( $via, $others );
++
++			$name = isset( $catalog[ $key ] ) ? $catalog[ $key ]['name'] : $key;
++			if ( 'necessary' !== $category && ! in_array( $category, $enabled, true ) ) {
++				$status = 'error';
++				$text   = sprintf( 'A categoria %s está desligada na aba Geral: esta ferramenta nunca vai rodar.', $labels[ $category ] );
++			} elseif ( $lets && ( $seen || isset( $loaders[ $key ] ) ) ) {
++				$status = 'error';
++				$text   = sprintf( 'Instalada duas vezes: pelo Lets Cookies e por %s. Apague o campo na aba Integrações ou desligue a ferramenta em %s.', implode( ', ', $others ), implode( ', ', $others ) );
++			} elseif ( $count > 1 ) {
++				$status = 'error';
++				$text   = sprintf( 'O código aparece %d vezes na página inicial. Deixe só uma instalação (veja plugins como WPCode e o código do tema).', $count );
++			} elseif ( ! $lets && ! $seen ) {
++				$status = 'warning';
++				$text   = sprintf( '%s está ativo, mas a ferramenta não foi vista no site. Clique em "Verificar o site agora".', implode( ', ', $others ) );
++			} elseif ( ! $lets && empty( $s['page_blocking'] ) ) {
++				$status = 'error';
++				$text   = 'Carrega sem pedir consentimento: o bloqueio na página inteira está desligado.';
++			} else {
++				$status = 'ok';
++				$text   = sprintf( 'Só carrega depois do consentimento de %s.', $labels[ $category ] );
++			}
++			$rows[ $key ] = array(
++				'name'     => $name,
++				'category' => $labels[ $category ],
++				'via'      => $via,
++				'status'   => $status,
++				'text'     => $text,
++			);
++		}
++		return $rows;
++	}
++
++	/**
++	 * O pior estado entre os avisos gerais e as ferramentas.
++	 *
++	 * @param array $issues Avisos gerais.
++	 * @param array $report Linhas das ferramentas.
++	 * @return string ok|warning|error
++	 */
++	public static function worst( $issues, $report ) {
++		$all = array();
++		foreach ( $issues as $i ) {
++			$all[] = $i[0];
++		}
++		foreach ( $report as $r ) {
++			$all[] = $r['status'];
++		}
++		if ( in_array( 'error', $all, true ) ) {
++			return 'error';
++		}
++		return in_array( 'warning', $all, true ) ? 'warning' : 'ok';
++	}
++
++	/**
++	 * Problemas gerais do site, do mais grave para o menos grave.
++	 *
++	 * @param array $s         Configurações.
++	 * @param array $conflicts Outros gerenciadores ativos.
++	 * @return array [ [ status, texto ] ].
++	 */
++	public static function site_issues( $s, $conflicts ) {
++		$out = array();
++		if ( $conflicts ) {
++			$out[] = array( 'error', sprintf( 'Outro gerenciador de cookies está ativo: %s. Dois banners brigam entre si e um pode liberar o que o outro bloqueia. Desative em Plugins e deixe só o Lets Cookies.', implode( ', ', $conflicts ) ) );
++		}
++		if ( empty( $s['page_blocking'] ) ) {
++			$out[] = array( 'warning', 'O bloqueio na página inteira está desligado: ferramentas instaladas por outros plugins ou pelo tema carregam sem consentimento.' );
++		}
++		if ( '' === $s['policy_url'] ) {
++			$out[] = array( 'warning', 'Falta o link da Política de Cookies (logo abaixo): o banner fica sem o link para a política e para o exercício de direitos.' );
++		}
++		return $out;
++	}
++
++	/**
++	 * Visita a página inicial como um visitante, para atualizar a lista do
++	 * que o site carrega.
++	 *
++	 * @return array Resultado gravado.
++	 */
++	public static function run_scan() {
++		$token = wp_generate_password( 24, false );
++		set_transient( self::TOKEN, $token, 5 * MINUTE_IN_SECONDS );
++		$before = get_option( self::LAST_SCAN, array() );
++		$url    = add_query_arg( self::SCAN_ARG, $token, home_url( '/' ) );
++		$resp   = wp_remote_get(
++			$url,
++			array(
++				'timeout'     => 20,
++				'redirection' => 3,
++				'sslverify'   => apply_filters( 'https_local_ssl_verify', false ),
++				'headers'     => array( 'Cache-Control' => 'no-cache' ),
++			)
++		);
++		delete_transient( self::TOKEN );
++		$after = get_option( self::LAST_SCAN, array() );
++		if ( is_array( $after ) && ! empty( $after['ok'] ) && ( ! is_array( $before ) || empty( $before['time'] ) || $after['time'] !== $before['time'] ) ) {
++			return $after;
++		}
++		$error = is_wp_error( $resp )
++			? 'O servidor não conseguiu abrir a própria página inicial (' . $resp->get_error_message() . ').'
++			: 'A página inicial abriu (código ' . wp_remote_retrieve_response_code( $resp ) . '), mas não passou pelo Lets Cookies. Pode ser cache do servidor: limpe o cache e tente de novo.';
++		$result = array(
++			'time'   => time(),
++			'ok'     => false,
++			'error'  => $error,
++			'found'  => array(),
++			'counts' => array(),
++		);
++		update_option( self::LAST_SCAN, $result, false );
++		return $result;
++	}
++}
+diff --git a/lets-cookies.php b/lets-cookies.php
+index 1506e96..b760c8a 100644
+--- a/lets-cookies.php
++++ b/lets-cookies.php
+@@ -3,7 +3,7 @@
+  * Plugin Name:       Lets Cookies
+  * Plugin URI:        https://letsite.com.br/
+  * Description:       Banner de cookies e registro de consentimento (LGPD) da Lets. Roda inteiro no próprio site: nenhuma requisição externa antes do consentimento e registro guardado no banco do WordPress.
+- * Version:           0.6.0
++ * Version:           0.7.0
+  * Requires at least: 6.2
+  * Requires PHP:      7.4
+  * Author:            Lets Marketing
+@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
+ 	exit;
+ }
+ 
+-define( 'LETS_COOKIES_VERSION', '0.6.0' );
++define( 'LETS_COOKIES_VERSION', '0.7.0' );
+ define( 'LETS_COOKIES_FILE', __FILE__ );
+ define( 'LETS_COOKIES_DIR', plugin_dir_path( __FILE__ ) );
+ define( 'LETS_COOKIES_URL', plugin_dir_url( __FILE__ ) );
+diff --git a/tests/php-tests.php b/tests/php-tests.php
+index 084b261..5a6ae66 100644
+--- a/tests/php-tests.php
++++ b/tests/php-tests.php
+@@ -316,5 +316,61 @@ ok(strpos($en,'Last updated: December 1, 2026 (version 3).')!==false && strpos($
+ ok(strpos($en,'Formulário')===false && strpos($en,'Seus direitos')===false, 'nenhum trecho em português na versão em inglês');
+ $GLOBALS['lc_lang']='pt';
+ 
++
++echo "Situação do site (0.7.0)\n";
++if(!defined('MINUTE_IN_SECONDS')) define('MINUTE_IN_SECONDS',60);
++if(!function_exists('wp_unslash')){function wp_unslash($v){return $v;}}
++$GLOBALS['opts']['lets_cookies_settings'] = array('enabled_categories'=>array('analytics','marketing'),'page_blocking'=>1,'policy_url'=>'https://site.test/p','integrations'=>array('ga4'=>'','gtm'=>'','rdstation'=>'abc-123'));
++$GLOBALS['opts']['lets_cookies_detected'] = array();
++$s7 = Lets_Cookies_Settings::get();
++ok(Lets_Cookies_Health::conflicts(array('akismet','cookie-law-info','complianz-gdpr'))===array('CookieYes','Complianz'), 'CookieYes e Complianz reconhecidos como outro gerenciador');
++ok(Lets_Cookies_Health::conflicts(array('akismet','lets-cookies'))===array(), 'sem outro gerenciador, nenhum conflito');
++$GLOBALS['opts']['googlesitekit_active_modules']=array('search-console','analytics-4');
++$GLOBALS['opts']['googlesitekit_analytics-4_settings']=array('useSnippet'=>true);
++$ld = Lets_Cookies_Health::plugin_loaders(array('google-site-kit','integracao-rd-station'));
++ok(isset($ld['ga4']) && $ld['ga4']===array('Site Kit') && $ld['rdstation']===array('plugin RD Station'), 'Site Kit (GA4) e plugin do RD reconhecidos');
++$GLOBALS['opts']['googlesitekit_analytics-4_settings']=array('useSnippet'=>false);
++ok(!isset(Lets_Cookies_Health::plugin_loaders(array('google-site-kit'))['ga4']), 'Site Kit sem a tag ligada não conta');
++
++$r = Lets_Cookies_Health::services_report($s7, array('rdstation'=>array('category'=>'marketing','seen'=>time(),'count'=>1)), array('rdstation'=>array('plugin RD Station')));
++ok($r['rdstation']['status']==='error' && strpos($r['rdstation']['text'],'duas vezes')!==false, 'RD pelo plugin e pelas Integrações: aviso de instalação dupla');
++$s7b=$s7; $s7b['integrations']['rdstation']='';
++$r = Lets_Cookies_Health::services_report($s7b, array('rdstation'=>array('category'=>'marketing','seen'=>time(),'count'=>3)), array());
++ok($r['rdstation']['status']==='error' && strpos($r['rdstation']['text'],'3 vezes')!==false, 'código do RD repetido 3 vezes na página: aviso');
++$r = Lets_Cookies_Health::services_report($s7b, array('ga4'=>array('category'=>'analytics','seen'=>time(),'count'=>1)), array('ga4'=>array('Site Kit')));
++ok($r['ga4']['status']==='ok' && $r['ga4']['via']===array('Site Kit'), 'GA4 só pelo Site Kit: tudo certo, bloqueado até o consentimento');
++$r = Lets_Cookies_Health::services_report($s7b, array('meta'=>array('category'=>'marketing','seen'=>time(),'count'=>1)), array());
++ok($r['meta']['via']===array('outro plugin ou o tema'), 'origem desconhecida descrita como outro plugin ou o tema');
++$GLOBALS['opts']['lets_cookies_settings']['enabled_categories']=array('analytics');
++$r = Lets_Cookies_Health::services_report(Lets_Cookies_Settings::get(), array('meta'=>array('category'=>'marketing','seen'=>time(),'count'=>1)), array());
++ok($r['meta']['status']==='error' && strpos($r['meta']['text'],'desligada')!==false, 'categoria desligada: a ferramenta nunca roda');
++$GLOBALS['opts']['lets_cookies_settings']['enabled_categories']=array('analytics','marketing');
++$r = Lets_Cookies_Health::services_report($s7b, array(), array('gtm'=>array('GTM4WP')));
++ok($r['gtm']['status']==='warning', 'plugin ativo mas ferramenta não vista: pede verificação');
++$s7c=$s7b; $s7c['page_blocking']=0;
++$r = Lets_Cookies_Health::services_report($s7c, array('ga4'=>array('category'=>'analytics','seen'=>time(),'count'=>1)), array());
++ok($r['ga4']['status']==='error' && strpos($r['ga4']['text'],'sem pedir')!==false, 'bloqueio desligado: ferramenta de outro plugin carrega sem consentimento');
++$r = Lets_Cookies_Health::services_report($s7b, array('rdstation'=>array('category'=>'marketing','seen'=>time()-10,'count'=>3)), array(), array('ok'=>true,'time'=>time(),'counts'=>array('rdstation'=>1)));
++ok($r['rdstation']['status']==='ok', 'verificação mais nova vale mais que a contagem antiga');
++$iss = Lets_Cookies_Health::site_issues($s7c, array('CookieYes'));
++ok($iss[0][0]==='error' && strpos($iss[0][1],'CookieYes')!==false && count($iss)===2, 'avisos gerais: outro gerenciador e bloqueio desligado');
++ok(Lets_Cookies_Health::worst(array(), array(array('status'=>'ok')))==='ok' && Lets_Cookies_Health::worst(array(array('warning','x')), array(array('status'=>'ok')))==='warning' && Lets_Cookies_Health::worst(array(), array(array('status'=>'error')))==='error', 'resumo pega o pior estado');
++
++$pg = '<html><head><script src="https://d335luupugsy2.cloudfront.net/js/loader-scripts/a-loader.js"></script><script src="https://d335luupugsy2.cloudfront.net/js/loader-scripts/a-loader.js"></script>'
++    . "<script>!function(f){f.fbq=1}(window);var s='https://connect.facebook.net/en_US/fbevents.js';</script><script>fbq('track','Lead');</script><script>fbq('track','View');</script></head><body></body></html>";
++Lets_Cookies_Page_Blocker::filter($pg);
++$c = Lets_Cookies_Page_Blocker::counts();
++ok($c['rdstation']===2, 'carregador do RD repetido contado 2 vezes');
++ok($c['meta']===1, 'chamadas fbq soltas não contam como outra instalação do Meta');
++
++$GLOBALS['transients']['lets_cookies_scan_token']='tok123';
++$_GET['lets_cookies_scan']='errado';
++ok(!Lets_Cookies_Page_Blocker::scan_requested(), 'verificação com código errado recusada');
++$_GET['lets_cookies_scan']='tok123';
++ok(Lets_Cookies_Page_Blocker::scan_requested(), 'verificação com o código certo aceita');
++$GLOBALS['transients']['lets_cookies_scan_token']=false;
++ok(!Lets_Cookies_Page_Blocker::scan_requested(), 'sem código guardado, nenhuma verificação');
++unset($_GET['lets_cookies_scan']);
++
+ echo $fail ? "\n$fail FALHA(S)\n" : "\nTodos os testes passaram\n";
+ exit($fail?1:0);
+diff --git a/uninstall.php b/uninstall.php
+index 12ee160..d271610 100644
+--- a/uninstall.php
++++ b/uninstall.php
+@@ -16,6 +16,10 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
+ 
+ wp_clear_scheduled_hook( 'lets_cookies_cleanup' );
+ 
++// Lista do que o site carrega: não é prova de nada, sai sempre.
++delete_option( 'lets_cookies_detected' );
++delete_option( 'lets_cookies_last_scan' );
++
+ if ( defined( 'LETS_COOKIES_DELETE_DATA' ) && LETS_COOKIES_DELETE_DATA ) {
+ 	global $wpdb;
+ 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+-- 
+2.43.0
+
+
+From 1ba3019cd1763de20cdd233b919a0139cce76300 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 9 Dec 2026 12:20:57 -0300
+Subject: [PATCH 2/2] =?UTF-8?q?0.7.0:=20verifica=C3=A7=C3=A3o=20l=C3=AA=20?=
+ =?UTF-8?q?a=20op=C3=A7=C3=A3o=20gravada=20pela=20visita,=20n=C3=A3o=20a?=
+ =?UTF-8?q?=20c=C3=B3pia=20em=20mem=C3=B3ria?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_012PMVr6i4XaXNWtvxLaSEXT
+---
+ includes/class-blocker.php | 20 ++++++++++++++++++++
+ 1 file changed, 20 insertions(+)
+
+diff --git a/includes/class-blocker.php b/includes/class-blocker.php
+index c80b9e4..0be0acb 100644
+--- a/includes/class-blocker.php
++++ b/includes/class-blocker.php
+@@ -777,6 +777,23 @@ class Lets_Cookies_Health {
+ 		return $out;
+ 	}
+ 
++	/**
++	 * Tira uma opção do cache em memória, para a próxima leitura ir ao banco.
++	 *
++	 * @param string $name Opção.
++	 */
++	private static function forget_cached_option( $name ) {
++		if ( ! function_exists( 'wp_cache_delete' ) ) {
++			return;
++		}
++		wp_cache_delete( $name, 'options' );
++		$notoptions = wp_cache_get( 'notoptions', 'options' );
++		if ( is_array( $notoptions ) && isset( $notoptions[ $name ] ) ) {
++			unset( $notoptions[ $name ] );
++			wp_cache_set( 'notoptions', $notoptions, 'options' );
++		}
++	}
++
+ 	/**
+ 	 * Visita a página inicial como um visitante, para atualizar a lista do
+ 	 * que o site carrega.
+@@ -798,6 +815,9 @@ class Lets_Cookies_Health {
+ 			)
+ 		);
+ 		delete_transient( self::TOKEN );
++		// A visita gravou a opção em outro processo: esquece a cópia em memória deste.
++		self::forget_cached_option( self::LAST_SCAN );
++		self::forget_cached_option( Lets_Cookies_Page_Blocker::DETECTED );
+ 		$after = get_option( self::LAST_SCAN, array() );
+ 		if ( is_array( $after ) && ! empty( $after['ok'] ) && ( ! is_array( $before ) || empty( $before['time'] ) || $after['time'] !== $before['time'] ) ) {
+ 			return $after;
+-- 
+2.43.0
+
