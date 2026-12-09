@@ -19,6 +19,21 @@ class Lets_Cookies_Admin {
 		add_filter( 'plugin_action_links_' . plugin_basename( LETS_COOKIES_FILE ), array( __CLASS__, 'action_links' ) );
 		add_action( 'admin_notices', array( __CLASS__, 'notices' ) );
 		add_action( 'admin_init', array( __CLASS__, 'redirect_old_url' ) );
+		add_action( 'admin_post_lets_cookies_scan', array( __CLASS__, 'handle_scan' ) );
+		add_action( 'admin_head', array( __CLASS__, 'admin_styles' ) );
+	}
+
+	/**
+	 * Botão "Verificar o site agora".
+	 */
+	public static function handle_scan() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( 'Sem permissão.' );
+		}
+		check_admin_referer( 'lets_cookies_scan' );
+		Lets_Cookies_Health::run_scan();
+		wp_safe_redirect( add_query_arg( 'lc_scanned', '1', self::page_url() ) );
+		exit;
 	}
 
 	/**
@@ -64,8 +79,17 @@ class Lets_Cookies_Admin {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
-		$s = Lets_Cookies_Settings::get();
-		if ( '' === $s['policy_url'] ) {
+		$s         = Lets_Cookies_Settings::get();
+		$conflicts = Lets_Cookies_Health::conflicts();
+		if ( $conflicts ) {
+			printf(
+				'<div class="notice notice-error"><p><strong>Lets Cookies:</strong> %s também está ativo. Dois gerenciadores de cookies no mesmo site brigam entre si: deixe só um. <a href="%s">Ver a situação do site</a>.</p></div>',
+				esc_html( implode( ', ', $conflicts ) ),
+				esc_url( self::page_url() )
+			);
+		}
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( '' === $s['policy_url'] && ! ( $screen && false !== strpos( (string) $screen->id, self::PAGE ) ) ) {
 			printf(
 				'<div class="notice notice-warning"><p><strong>Lets Cookies:</strong> preencha o link da Política de Cookies em <a href="%s">Lets Cookies &gt; Geral</a>. Sem ele, o banner fica sem o link para a política e para o exercício de direitos.</p></div>',
 				esc_url( self::page_url() )
@@ -123,6 +147,10 @@ class Lets_Cookies_Admin {
 					<a class="nav-tab <?php echo $tab === $key ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( self::page_url( $key ) ); ?>"><?php echo esc_html( $label ); ?></a>
 				<?php endforeach; ?>
 			</nav>
+
+			<?php if ( 'geral' === $tab ) : ?>
+				<?php self::render_status( $s ); ?>
+			<?php endif; ?>
 
 			<?php if ( 'registro' === $tab ) : ?>
 				<?php self::render_log(); ?>
@@ -257,24 +285,38 @@ class Lets_Cookies_Admin {
 
 				<?php elseif ( 'integracoes' === $tab ) : ?>
 					<?php
-					$fields = array(
-						'ga4'        => array( 'Google Analytics 4', 'G-XXXXXXXXXX', 'Analíticos' ),
-						'gtm'        => array( 'Google Tag Manager', 'GTM-XXXXXXX', 'Analíticos. As tags de anúncio dentro do contêiner seguem o Consent Mode e só gravam cookies com Marketing autorizado' ),
-						'clarity'    => array( 'Microsoft Clarity', 'abcdefghij', 'Analíticos' ),
-						'rdstation'  => array( 'RD Station (código do loader)', 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx', 'Marketing' ),
-						'google_ads' => array( 'Google Ads (tag de conversão)', 'AW-123456789', 'Marketing' ),
-						'meta'      => array( 'Meta Pixel', '123456789012345', 'Marketing' ),
-						'linkedin'  => array( 'LinkedIn Insight (partner ID)', '1234567', 'Marketing' ),
-					);
+					$fields  = self::integration_fields();
+					$loaders = Lets_Cookies_Health::plugin_loaders();
+					$report  = Lets_Cookies_Health::services_report( $s, Lets_Cookies_Page_Blocker::detected(), $loaders, get_option( Lets_Cookies_Health::LAST_SCAN, null ) );
+					?>
+					<tr><td colspan="2" style="padding-left:0">
+						<div class="lc-box">
+							<p><strong>Como instalar as ferramentas de medição e marketing</strong></p>
+							<ol>
+								<li><strong>Uma ferramenta, um caminho.</strong> Cole o ID aqui <em>ou</em> instale do jeito de sempre (Site Kit, plugin do RD Station, dentro do Tag Manager). Nunca pelos dois: a ferramenta carrega duas vezes e os números dobram.</li>
+								<li><strong>Nada de outro plugin de cookies</strong> (CookieYes, Complianz etc.). O Lets Cookies já faz o banner, e dois banners brigam entre si.</li>
+								<li><strong>Instalou fora daqui?</strong> Tudo bem: o Lets Cookies segura a ferramenta até o consentimento. Confira em <a href="<?php echo esc_url( self::page_url() ); ?>">Geral &gt; Situação do site</a>, com o botão "Verificar o site agora".</li>
+							</ol>
+						</div>
+					</td></tr>
+					<?php
 					foreach ( $fields as $key => $f ) :
+						$row = isset( $report[ $key ] ) ? $report[ $key ] : null;
 						?>
 					<tr>
 						<th scope="row"><label for="lc-i-<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $f[0] ); ?></label></th>
 						<td><input id="lc-i-<?php echo esc_attr( $key ); ?>" type="text" class="regular-text code" name="<?php echo esc_attr( self::field_name( 'integrations', $key ) ); ?>" value="<?php echo esc_attr( $s['integrations'][ $key ] ); ?>" placeholder="<?php echo esc_attr( $f[1] ); ?>">
-						<p class="description">Categoria: <?php echo esc_html( $f[2] ); ?>. Só carrega depois do consentimento. A categoria precisa estar ativa na aba Geral.</p></td>
+						<p class="description"><strong>Onde achar:</strong> <?php echo esc_html( $f[3] ); ?></p>
+						<p class="description">Categoria: <?php echo esc_html( $f[2] ); ?>. Só carrega depois do consentimento.</p>
+						<?php if ( $row && 'ok' !== $row['status'] ) : ?>
+							<p class="lc-alert lc-alert-<?php echo esc_attr( $row['status'] ); ?>"><?php echo esc_html( $row['text'] ); ?></p>
+						<?php elseif ( '' === $s['integrations'][ $key ] && $row ) : ?>
+							<p class="description">Já instalada por <?php echo esc_html( implode( ', ', $row['via'] ) ); ?>: deixe este campo vazio.</p>
+						<?php endif; ?>
+						</td>
 					</tr>
 					<?php endforeach; ?>
-					<tr><td colspan="2"><p><strong>Regra da Lets:</strong> nenhum código de rastreamento colado direto no tema. Se o site já carrega uma dessas ferramentas por outro plugin (Site Kit, plugin do RD Station), desligue lá antes de preencher aqui, para não carregar duas vezes. Ferramentas que não estão na lista entram na aba <a href="<?php echo esc_url( self::page_url( 'servicos' ) ); ?>">Serviços e cookies</a>.</p></td></tr>
+					<tr><td colspan="2"><p>Ferramentas que não estão na lista (Hotjar, TikTok, chat etc.) entram na aba <a href="<?php echo esc_url( self::page_url( 'servicos' ) ); ?>">Serviços e cookies</a>.</p></td></tr>
 
 				<?php elseif ( 'servicos' === $tab ) : ?>
 					<?php self::render_services( $s, $labels ); ?>
@@ -287,6 +329,117 @@ class Lets_Cookies_Admin {
 			</form>
 			<?php endif; ?>
 		</div>
+		<?php
+	}
+
+	/**
+	 * Campos da aba Integrações: rótulo, exemplo, categoria e onde achar o ID.
+	 *
+	 * @return array
+	 */
+	private static function integration_fields() {
+		return array(
+			'ga4'        => array( 'Google Analytics 4', 'G-XXXXXXXXXX', 'Analíticos', 'no Google Analytics, Administrador > Fluxos de dados > clique no site > "ID da métrica" (começa com G-).' ),
+			'gtm'        => array( 'Google Tag Manager', 'GTM-XXXXXXX', 'Analíticos. As tags de anúncio dentro do contêiner seguem o Consent Mode e só gravam cookies com Marketing autorizado', 'no Tag Manager, o código no topo da tela, ao lado do nome do contêiner (começa com GTM-).' ),
+			'clarity'    => array( 'Microsoft Clarity', 'abcdefghij', 'Analíticos', 'no Clarity, Configurações > Visão geral > "ID do projeto" (10 letras e números).' ),
+			'rdstation'  => array( 'RD Station (código de monitoramento)', 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx', 'Marketing', 'no RD Station, Integrações > Código de monitoramento: é o trecho entre /loader-scripts/ e /loader.js. Se o plugin do RD Station já estiver com o código ligado, deixe este campo vazio.' ),
+			'google_ads' => array( 'Google Ads (tag de conversão)', 'AW-123456789', 'Marketing', 'no Google Ads, Metas > Conversões > a ação > Configurar tag > "ID de conversão" (começa com AW-). Se as conversões já estão no Tag Manager, deixe vazio.' ),
+			'meta'       => array( 'Meta Pixel', '123456789012345', 'Marketing', 'no Gerenciador de Eventos da Meta, Fontes de dados > o pixel > "ID" (15 ou 16 números).' ),
+			'linkedin'   => array( 'LinkedIn Insight (partner ID)', '1234567', 'Marketing', 'no LinkedIn Campaign Manager, Dados > Insight Tag > Gerenciar Insight Tag > "Partner ID" (só números).' ),
+		);
+	}
+
+	/**
+	 * Situação do site, no topo da aba Geral.
+	 *
+	 * @param array $s Configurações.
+	 */
+	private static function render_status( $s ) {
+		$conflicts = Lets_Cookies_Health::conflicts();
+		$issues    = Lets_Cookies_Health::site_issues( $s, $conflicts );
+		$scan      = get_option( Lets_Cookies_Health::LAST_SCAN, null );
+		$report    = Lets_Cookies_Health::services_report( $s, Lets_Cookies_Page_Blocker::detected(), Lets_Cookies_Health::plugin_loaders(), $scan );
+		$worst     = Lets_Cookies_Health::worst( $issues, $report );
+		$icons     = array(
+			'ok'      => array( 'yes-alt', '#00a32a', 'Tudo certo' ),
+			'warning' => array( 'warning', '#dba617', 'Atenção' ),
+			'error'   => array( 'dismiss', '#d63638', 'Corrigir' ),
+		);
+		$summary   = array(
+			'ok'      => 'Tudo certo: as ferramentas encontradas só carregam depois do consentimento.',
+			'warning' => 'Quase lá: veja os avisos abaixo.',
+			'error'   => 'Há itens para corrigir antes de o site ir para o ar.',
+		);
+		?>
+		<div class="lc-status" style="--lc-c:<?php echo esc_attr( $icons[ $worst ][1] ); ?>">
+			<h2><span class="dashicons dashicons-<?php echo esc_attr( $icons[ $worst ][0] ); ?>" style="color:<?php echo esc_attr( $icons[ $worst ][1] ); ?>"></span>Situação do site</h2>
+			<p style="margin:0"><?php echo esc_html( $summary[ $worst ] ); ?></p>
+
+			<?php if ( isset( $_GET['lc_scanned'] ) && is_array( $scan ) ) : // phpcs:ignore WordPress.Security.NonceVerification.Recommended ?>
+				<p class="lc-alert <?php echo $scan['ok'] ? 'lc-alert-ok' : 'lc-alert-error'; ?>">
+					<?php echo $scan['ok'] ? esc_html( sprintf( 'Verificação feita: %d ferramenta(s) encontrada(s) na página inicial.', count( (array) $scan['found'] ) ) ) : esc_html( $scan['error'] ); ?>
+				</p>
+			<?php endif; ?>
+
+			<?php foreach ( $issues as $i ) : ?>
+				<p class="lc-alert lc-alert-<?php echo esc_attr( $i[0] ); ?>"><?php echo esc_html( $i[1] ); ?></p>
+			<?php endforeach; ?>
+
+			<?php if ( $report ) : ?>
+			<table class="widefat striped">
+				<thead><tr><th>Ferramenta</th><th>Instalada por</th><th>Categoria</th><th>Situação</th></tr></thead>
+				<tbody>
+				<?php foreach ( $report as $r ) : ?>
+					<tr>
+						<td><strong><?php echo esc_html( $r['name'] ); ?></strong></td>
+						<td><?php echo esc_html( implode( ' + ', $r['via'] ) ); ?></td>
+						<td><?php echo esc_html( $r['category'] ); ?></td>
+						<td><span class="dashicons dashicons-<?php echo esc_attr( $icons[ $r['status'] ][0] ); ?>" style="color:<?php echo esc_attr( $icons[ $r['status'] ][1] ); ?>" aria-label="<?php echo esc_attr( $icons[ $r['status'] ][2] ); ?>"></span><?php echo esc_html( $r['text'] ); ?></td>
+					</tr>
+				<?php endforeach; ?>
+				</tbody>
+			</table>
+			<?php else : ?>
+				<p>Nenhuma ferramenta de medição ou marketing encontrada até agora.</p>
+			<?php endif; ?>
+
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="margin-top:12px">
+				<input type="hidden" name="action" value="lets_cookies_scan">
+				<?php wp_nonce_field( 'lets_cookies_scan' ); ?>
+				<button type="submit" class="button">Verificar o site agora</button>
+				<span class="description" style="margin-left:8px">
+				<?php
+				if ( is_array( $scan ) && ! empty( $scan['time'] ) ) {
+					echo esc_html( 'Última verificação: ' . wp_date( 'd/m/Y \à\s H:i', $scan['time'] ) . '. ' );
+				}
+				?>
+				Abre a página inicial como um visitante e lista o que ela carrega. Rode depois de instalar ou tirar uma ferramenta.</span>
+			</form>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Estilos do painel (situação, avisos e caixa de instruções).
+	 */
+	public static function admin_styles() {
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( ! $screen || false === strpos( (string) $screen->id, self::PAGE ) ) {
+			return;
+		}
+		?>
+		<style>
+			.lc-status{background:#fff;border:1px solid #c3c4c7;border-left:4px solid var(--lc-c);padding:12px 16px;margin:16px 0;max-width:1000px}
+			.lc-status h2{margin:0 0 4px;font-size:15px;display:flex;align-items:center;gap:4px}
+			.lc-status table{margin-top:12px}
+			.lc-status td .dashicons{margin-right:4px}
+			.lc-box{background:#f6f7f7;border:1px solid #dcdcde;padding:4px 16px;max-width:900px}
+			.lc-box li{margin-bottom:6px}
+			.lc-alert{padding:6px 10px;border-left:4px solid;margin:8px 0 0;max-width:720px}
+			.lc-alert-error{border-color:#d63638;background:#fcf0f1}
+			.lc-alert-warning{border-color:#dba617;background:#fcf9e8}
+			.lc-alert-ok{border-color:#00a32a;background:#edfaef}
+		</style>
 		<?php
 	}
 
@@ -464,8 +617,9 @@ class Lets_Cookies_Admin {
 					<?php endforeach; ?>
 				</select>
 				<input type="text" class="regular-text" name="<?php echo esc_attr( $name . '[provider]' ); ?>" value="<?php echo esc_attr( $row['provider'] ); ?>" placeholder="Empresa responsável (ex.: Hotjar Ltd.)" aria-label="Empresa responsável"></p>
-				<p><label for="<?php echo esc_attr( $id ); ?>-cookies">Cookies, um por linha: <code>nome | finalidade | prazo | finalidade em inglês (opcional)</code></label><br>
-				<textarea id="<?php echo esc_attr( $id ); ?>-cookies" class="large-text code" rows="3" name="<?php echo esc_attr( $name . '[cookies]' ); ?>" placeholder="_hjSessionUser_123 | Identifica o visitante entre as visitas. | 1 ano"><?php echo esc_textarea( implode( "\n", $cookies ) ); ?></textarea></p>
+				<p><label for="<?php echo esc_attr( $id ); ?>-cookies"><strong>Cookies</strong>, um por linha, com as partes separadas por uma barra vertical <code>|</code>:</label><br>
+				<span class="description">nome do cookie | para que serve | por quanto tempo fica | para que serve, em inglês (opcional). A lista costuma estar na página de privacidade ou de cookies da própria ferramenta. Na dúvida, abra o site, aceite tudo e veja os cookies em F12 &gt; Aplicativo &gt; Cookies.</span><br>
+				<textarea id="<?php echo esc_attr( $id ); ?>-cookies" class="large-text code" rows="3" name="<?php echo esc_attr( $name . '[cookies]' ); ?>" placeholder="_hjSessionUser_123 | Identifica o visitante entre as visitas. | 1 ano&#10;_hjSession_123 | Agrupa as páginas de uma mesma visita. | 30 minutos"><?php echo esc_textarea( implode( "\n", $cookies ) ); ?></textarea></p>
 				<?php if ( $can_code ) : ?>
 				<p><label for="<?php echo esc_attr( $id ); ?>-script">Script (opcional): endereço <code>https://…</code> ou o código fornecido pela ferramenta</label><br>
 				<textarea id="<?php echo esc_attr( $id ); ?>-script" class="large-text code" rows="3" name="<?php echo esc_attr( $name . '[script]' ); ?>"><?php echo esc_textarea( $script ); ?></textarea>

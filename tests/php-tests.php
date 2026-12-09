@@ -316,5 +316,61 @@ ok(strpos($en,'Last updated: December 1, 2026 (version 3).')!==false && strpos($
 ok(strpos($en,'Formulário')===false && strpos($en,'Seus direitos')===false, 'nenhum trecho em português na versão em inglês');
 $GLOBALS['lc_lang']='pt';
 
+
+echo "Situação do site (0.7.0)\n";
+if(!defined('MINUTE_IN_SECONDS')) define('MINUTE_IN_SECONDS',60);
+if(!function_exists('wp_unslash')){function wp_unslash($v){return $v;}}
+$GLOBALS['opts']['lets_cookies_settings'] = array('enabled_categories'=>array('analytics','marketing'),'page_blocking'=>1,'policy_url'=>'https://site.test/p','integrations'=>array('ga4'=>'','gtm'=>'','rdstation'=>'abc-123'));
+$GLOBALS['opts']['lets_cookies_detected'] = array();
+$s7 = Lets_Cookies_Settings::get();
+ok(Lets_Cookies_Health::conflicts(array('akismet','cookie-law-info','complianz-gdpr'))===array('CookieYes','Complianz'), 'CookieYes e Complianz reconhecidos como outro gerenciador');
+ok(Lets_Cookies_Health::conflicts(array('akismet','lets-cookies'))===array(), 'sem outro gerenciador, nenhum conflito');
+$GLOBALS['opts']['googlesitekit_active_modules']=array('search-console','analytics-4');
+$GLOBALS['opts']['googlesitekit_analytics-4_settings']=array('useSnippet'=>true);
+$ld = Lets_Cookies_Health::plugin_loaders(array('google-site-kit','integracao-rd-station'));
+ok(isset($ld['ga4']) && $ld['ga4']===array('Site Kit') && $ld['rdstation']===array('plugin RD Station'), 'Site Kit (GA4) e plugin do RD reconhecidos');
+$GLOBALS['opts']['googlesitekit_analytics-4_settings']=array('useSnippet'=>false);
+ok(!isset(Lets_Cookies_Health::plugin_loaders(array('google-site-kit'))['ga4']), 'Site Kit sem a tag ligada não conta');
+
+$r = Lets_Cookies_Health::services_report($s7, array('rdstation'=>array('category'=>'marketing','seen'=>time(),'count'=>1)), array('rdstation'=>array('plugin RD Station')));
+ok($r['rdstation']['status']==='error' && strpos($r['rdstation']['text'],'duas vezes')!==false, 'RD pelo plugin e pelas Integrações: aviso de instalação dupla');
+$s7b=$s7; $s7b['integrations']['rdstation']='';
+$r = Lets_Cookies_Health::services_report($s7b, array('rdstation'=>array('category'=>'marketing','seen'=>time(),'count'=>3)), array());
+ok($r['rdstation']['status']==='error' && strpos($r['rdstation']['text'],'3 vezes')!==false, 'código do RD repetido 3 vezes na página: aviso');
+$r = Lets_Cookies_Health::services_report($s7b, array('ga4'=>array('category'=>'analytics','seen'=>time(),'count'=>1)), array('ga4'=>array('Site Kit')));
+ok($r['ga4']['status']==='ok' && $r['ga4']['via']===array('Site Kit'), 'GA4 só pelo Site Kit: tudo certo, bloqueado até o consentimento');
+$r = Lets_Cookies_Health::services_report($s7b, array('meta'=>array('category'=>'marketing','seen'=>time(),'count'=>1)), array());
+ok($r['meta']['via']===array('outro plugin ou o tema'), 'origem desconhecida descrita como outro plugin ou o tema');
+$GLOBALS['opts']['lets_cookies_settings']['enabled_categories']=array('analytics');
+$r = Lets_Cookies_Health::services_report(Lets_Cookies_Settings::get(), array('meta'=>array('category'=>'marketing','seen'=>time(),'count'=>1)), array());
+ok($r['meta']['status']==='error' && strpos($r['meta']['text'],'desligada')!==false, 'categoria desligada: a ferramenta nunca roda');
+$GLOBALS['opts']['lets_cookies_settings']['enabled_categories']=array('analytics','marketing');
+$r = Lets_Cookies_Health::services_report($s7b, array(), array('gtm'=>array('GTM4WP')));
+ok($r['gtm']['status']==='warning', 'plugin ativo mas ferramenta não vista: pede verificação');
+$s7c=$s7b; $s7c['page_blocking']=0;
+$r = Lets_Cookies_Health::services_report($s7c, array('ga4'=>array('category'=>'analytics','seen'=>time(),'count'=>1)), array());
+ok($r['ga4']['status']==='error' && strpos($r['ga4']['text'],'sem pedir')!==false, 'bloqueio desligado: ferramenta de outro plugin carrega sem consentimento');
+$r = Lets_Cookies_Health::services_report($s7b, array('rdstation'=>array('category'=>'marketing','seen'=>time()-10,'count'=>3)), array(), array('ok'=>true,'time'=>time(),'counts'=>array('rdstation'=>1)));
+ok($r['rdstation']['status']==='ok', 'verificação mais nova vale mais que a contagem antiga');
+$iss = Lets_Cookies_Health::site_issues($s7c, array('CookieYes'));
+ok($iss[0][0]==='error' && strpos($iss[0][1],'CookieYes')!==false && count($iss)===2, 'avisos gerais: outro gerenciador e bloqueio desligado');
+ok(Lets_Cookies_Health::worst(array(), array(array('status'=>'ok')))==='ok' && Lets_Cookies_Health::worst(array(array('warning','x')), array(array('status'=>'ok')))==='warning' && Lets_Cookies_Health::worst(array(), array(array('status'=>'error')))==='error', 'resumo pega o pior estado');
+
+$pg = '<html><head><script src="https://d335luupugsy2.cloudfront.net/js/loader-scripts/a-loader.js"></script><script src="https://d335luupugsy2.cloudfront.net/js/loader-scripts/a-loader.js"></script>'
+    . "<script>!function(f){f.fbq=1}(window);var s='https://connect.facebook.net/en_US/fbevents.js';</script><script>fbq('track','Lead');</script><script>fbq('track','View');</script></head><body></body></html>";
+Lets_Cookies_Page_Blocker::filter($pg);
+$c = Lets_Cookies_Page_Blocker::counts();
+ok($c['rdstation']===2, 'carregador do RD repetido contado 2 vezes');
+ok($c['meta']===1, 'chamadas fbq soltas não contam como outra instalação do Meta');
+
+$GLOBALS['transients']['lets_cookies_scan_token']='tok123';
+$_GET['lets_cookies_scan']='errado';
+ok(!Lets_Cookies_Page_Blocker::scan_requested(), 'verificação com código errado recusada');
+$_GET['lets_cookies_scan']='tok123';
+ok(Lets_Cookies_Page_Blocker::scan_requested(), 'verificação com o código certo aceita');
+$GLOBALS['transients']['lets_cookies_scan_token']=false;
+ok(!Lets_Cookies_Page_Blocker::scan_requested(), 'sem código guardado, nenhuma verificação');
+unset($_GET['lets_cookies_scan']);
+
 echo $fail ? "\n$fail FALHA(S)\n" : "\nTodos os testes passaram\n";
 exit($fail?1:0);

@@ -217,6 +217,12 @@ class Lets_Cookies_Page_Blocker {
 	/** Serviços encontrados na página atual. */
 	private static $found = array();
 
+	/** Quantas vezes o carregador de cada serviço aparece na página atual. */
+	private static $counts = array();
+
+	/** Visita de verificação pedida pelo painel (botão "Verificar o site agora"). */
+	private static $scan = false;
+
 	public static function init() {
 		add_action( 'template_redirect', array( __CLASS__, 'start' ), 0 );
 	}
@@ -226,6 +232,14 @@ class Lets_Cookies_Page_Blocker {
 	 */
 	public static function start() {
 		$settings = Lets_Cookies_Settings::get();
+		if ( self::scan_requested() && ! is_admin() && ! is_feed() ) {
+			self::$scan = true;
+			if ( function_exists( 'nocache_headers' ) ) {
+				nocache_headers();
+			}
+			ob_start( array( __CLASS__, 'finish' ) );
+			return;
+		}
 		if ( empty( $settings['page_blocking'] ) || is_admin() || is_feed() || ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) || ( function_exists( 'is_customize_preview' ) && is_customize_preview() ) ) {
 			return;
 		}
@@ -246,8 +260,39 @@ class Lets_Cookies_Page_Blocker {
 			return $html;
 		}
 		$out = self::filter( $html );
-		self::remember( self::$found );
+		self::remember( self::$found, self::$scan );
+		if ( self::$scan ) {
+			update_option(
+				Lets_Cookies_Health::LAST_SCAN,
+				array(
+					'time'   => time(),
+					'ok'     => true,
+					'found'  => self::$found,
+					'counts' => self::$counts,
+				),
+				false
+			);
+			$settings = Lets_Cookies_Settings::get();
+			if ( empty( $settings['page_blocking'] ) ) {
+				return $html;
+			}
+		}
 		return $out;
+	}
+
+	/**
+	 * A visita de verificação traz um código de uso único, criado pelo painel
+	 * e válido por poucos minutos.
+	 *
+	 * @return bool
+	 */
+	public static function scan_requested() {
+		if ( empty( $_GET[ Lets_Cookies_Health::SCAN_ARG ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			return false;
+		}
+		$token = get_transient( Lets_Cookies_Health::TOKEN );
+		$given = (string) wp_unslash( $_GET[ Lets_Cookies_Health::SCAN_ARG ] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		return is_string( $token ) && '' !== $token && hash_equals( $token, $given );
 	}
 
 	/**
@@ -335,7 +380,8 @@ class Lets_Cookies_Page_Blocker {
 	 * @return string
 	 */
 	public static function filter( $html ) {
-		self::$found = array();
+		self::$found  = array();
+		self::$counts = array();
 
 		$html = preg_replace_callback( '#<script\b([^>]*)>(.*?)</script\s*>#is', array( __CLASS__, 'script_tag' ), $html );
 
@@ -393,6 +439,9 @@ class Lets_Cookies_Page_Blocker {
 		}
 		list( $service, $category ) = $hit;
 		self::$found[ $service ] = $category;
+		if ( self::is_loader( $service, $src, $code ) ) {
+			self::$counts[ $service ] = ( isset( self::$counts[ $service ] ) ? self::$counts[ $service ] : 0 ) + 1;
+		}
 
 		// Categoria desligada no site: o serviço nunca é autorizado, mas continua bloqueado.
 		$new = preg_replace( '#\stype\s*=\s*(["\'])[^"\']*\1|\stype\s*=\s*[^\s>]+#i', '', ' ' . $attrs );
@@ -414,7 +463,37 @@ class Lets_Cookies_Page_Blocker {
 	 *
 	 * @param array $found serviço => categoria.
 	 */
-	private static function remember( $found ) {
+	/**
+	 * Diz se o script carrega a ferramenta (e não só a chama, como um
+	 * fbq('track') solto). Serve para contar instalações repetidas.
+	 *
+	 * @param string $service Serviço.
+	 * @param string $src     Endereço do script.
+	 * @param string $code    Código inline.
+	 * @return bool
+	 */
+	private static function is_loader( $service, $src, $code ) {
+		if ( '' !== $src ) {
+			return true;
+		}
+		foreach ( self::rules() as $rule ) {
+			if ( $rule[2] === $service && 'src' !== $rule[0] && preg_match( '#[./]#', $rule[1] ) && false !== stripos( $code, $rule[1] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Quantas vezes cada serviço apareceu na última página filtrada.
+	 *
+	 * @return array
+	 */
+	public static function counts() {
+		return self::$counts;
+	}
+
+	private static function remember( $found, $force = false ) {
 		if ( ! $found ) {
 			return;
 		}
@@ -423,11 +502,13 @@ class Lets_Cookies_Page_Blocker {
 		$now     = time();
 		$changed = false;
 		foreach ( $found as $service => $category ) {
-			if ( ! isset( $saved[ $service ] ) || $saved[ $service ]['seen'] < $now - DAY_IN_SECONDS ) {
+			$count = isset( self::$counts[ $service ] ) ? self::$counts[ $service ] : 0;
+			if ( $force || ! isset( $saved[ $service ] ) || $saved[ $service ]['seen'] < $now - DAY_IN_SECONDS || ( isset( $saved[ $service ]['count'] ) ? $saved[ $service ]['count'] : 0 ) < $count ) {
 				$saved[ $service ] = array(
 					'category' => $category,
 					'seen'     => $now,
 					'first'    => isset( $saved[ $service ]['first'] ) ? $saved[ $service ]['first'] : $now,
+					'count'    => $count,
 				);
 				$changed           = true;
 			}
@@ -451,5 +532,287 @@ class Lets_Cookies_Page_Blocker {
 			}
 		}
 		return $out;
+	}
+}
+
+/**
+ * Situação do site para o painel: o que está instalado, por onde, e o que
+ * pode dar errado (código duplicado, outro gerenciador de cookies, categoria
+ * desligada). Também fica neste arquivo por causa do editor de plugins.
+ */
+class Lets_Cookies_Health {
+
+	const LAST_SCAN = 'lets_cookies_last_scan';
+	const TOKEN     = 'lets_cookies_scan_token';
+	const SCAN_ARG  = 'lets_cookies_scan';
+
+	/**
+	 * Gerenciadores de cookies conhecidos, pela pasta do plugin.
+	 *
+	 * @return array
+	 */
+	public static function consent_plugins() {
+		return array(
+			'cookie-law-info'                        => 'CookieYes',
+			'complianz-gdpr'                         => 'Complianz',
+			'complianz-gdpr-premium'                 => 'Complianz',
+			'cookiebot'                              => 'Cookiebot',
+			'cookie-notice'                          => 'Cookie Notice',
+			'gdpr-cookie-compliance'                 => 'GDPR Cookie Compliance',
+			'gdpr-cookie-consent'                    => 'WP Cookie Consent',
+			'real-cookie-banner'                     => 'Real Cookie Banner',
+			'real-cookie-banner-pro'                 => 'Real Cookie Banner',
+			'borlabs-cookie'                         => 'Borlabs Cookie',
+			'iubenda-cookie-law-solution'            => 'iubenda',
+			'uk-cookie-consent'                      => 'Termly',
+			'cookie-script-com'                      => 'Cookie-Script',
+			'beautiful-and-responsive-cookie-consent' => 'Beautiful Cookie Consent Banner',
+			'wpconsent-cookies-banner-privacy-suite' => 'WPConsent',
+		);
+	}
+
+	/**
+	 * Plugins que costumam carregar uma das ferramentas da aba Integrações.
+	 * serviço => [ pasta => nome ].
+	 *
+	 * @return array
+	 */
+	public static function loader_plugins() {
+		return array(
+			'gtm'       => array( 'duracelltomi-google-tag-manager' => 'GTM4WP' ),
+			'rdstation' => array(
+				'integracao-rd-station' => 'plugin RD Station',
+				'rd-station'            => 'plugin RD Station',
+			),
+			'meta'      => array(
+				'pixelyoursite'          => 'PixelYourSite',
+				'official-facebook-pixel' => 'Meta Pixel for WordPress',
+			),
+			'clarity'   => array( 'microsoft-clarity' => 'plugin Microsoft Clarity' ),
+		);
+	}
+
+	/**
+	 * Pastas dos plugins ativos.
+	 *
+	 * @return array
+	 */
+	public static function active_dirs() {
+		$list = (array) get_option( 'active_plugins', array() );
+		if ( function_exists( 'is_multisite' ) && is_multisite() && function_exists( 'get_site_option' ) ) {
+			$list = array_merge( $list, array_keys( (array) get_site_option( 'active_sitewide_plugins', array() ) ) );
+		}
+		$dirs = array();
+		foreach ( $list as $file ) {
+			$dirs[] = strtok( (string) $file, '/' );
+		}
+		return array_values( array_unique( $dirs ) );
+	}
+
+	/**
+	 * Outros gerenciadores de cookies ativos.
+	 *
+	 * @param array|null $dirs Pastas ativas (para testes).
+	 * @return array Nomes.
+	 */
+	public static function conflicts( $dirs = null ) {
+		$dirs  = null === $dirs ? self::active_dirs() : $dirs;
+		$known = self::consent_plugins();
+		$out   = array();
+		foreach ( $dirs as $dir ) {
+			if ( isset( $known[ $dir ] ) ) {
+				$out[] = $known[ $dir ];
+			}
+		}
+		return array_values( array_unique( $out ) );
+	}
+
+	/**
+	 * Plugins ativos que carregam cada serviço por conta própria.
+	 *
+	 * @param array|null $dirs Pastas ativas (para testes).
+	 * @return array serviço => [ nomes ].
+	 */
+	public static function plugin_loaders( $dirs = null ) {
+		$dirs = null === $dirs ? self::active_dirs() : $dirs;
+		$out  = array();
+		foreach ( self::loader_plugins() as $service => $plugins ) {
+			foreach ( $plugins as $dir => $label ) {
+				if ( in_array( $dir, $dirs, true ) ) {
+					$out[ $service ][] = $label;
+				}
+			}
+		}
+		// Site Kit: só conta os módulos ligados que imprimem a tag no site.
+		if ( in_array( 'google-site-kit', $dirs, true ) ) {
+			$modules = (array) get_option( 'googlesitekit_active_modules', array() );
+			$ga      = get_option( 'googlesitekit_analytics-4_settings', array() );
+			$ga_tag  = ! is_array( $ga ) || ! isset( $ga['useSnippet'] ) || $ga['useSnippet'];
+			if ( in_array( 'analytics-4', $modules, true ) && $ga_tag ) {
+				$out['ga4'][] = 'Site Kit';
+			}
+			$tm = get_option( 'googlesitekit_tagmanager_settings', array() );
+			if ( in_array( 'tagmanager', $modules, true ) && ( ! is_array( $tm ) || ! isset( $tm['useSnippet'] ) || $tm['useSnippet'] ) ) {
+				$out['gtm'][] = 'Site Kit';
+			}
+			if ( in_array( 'ads', $modules, true ) ) {
+				$out['google_ads'][] = 'Site Kit';
+			}
+		}
+		foreach ( $out as $service => $labels ) {
+			$out[ $service ] = array_values( array_unique( $labels ) );
+		}
+		return $out;
+	}
+
+	/**
+	 * Uma linha por ferramenta, com por onde ela entra e a situação.
+	 *
+	 * @param array      $s        Configurações.
+	 * @param array      $detected Serviços vistos nas páginas.
+	 * @param array      $loaders  Plugins que carregam cada serviço.
+	 * @param array|null $scan     Última verificação.
+	 * @return array
+	 */
+	public static function services_report( $s, $detected, $loaders, $scan = null ) {
+		$catalog = Lets_Cookies_Catalog::services();
+		$labels  = Lets_Cookies_Settings::category_labels();
+		$enabled = Lets_Cookies_Settings::enabled_categories();
+		$keys    = array();
+		foreach ( (array) $s['integrations'] as $key => $value ) {
+			if ( '' !== trim( (string) $value ) ) {
+				$keys[] = $key;
+			}
+		}
+		$keys = array_values( array_unique( array_merge( $keys, array_keys( $detected ), array_keys( $loaders ) ) ) );
+		$rows = array();
+		foreach ( $keys as $key ) {
+			$lets     = '' !== trim( (string) ( isset( $s['integrations'][ $key ] ) ? $s['integrations'][ $key ] : '' ) );
+			$seen     = isset( $detected[ $key ] );
+			$category = $seen ? $detected[ $key ]['category'] : ( isset( $catalog[ $key ] ) ? $catalog[ $key ]['category'] : 'marketing' );
+			$count    = $seen && isset( $detected[ $key ]['count'] ) ? (int) $detected[ $key ]['count'] : 0;
+			if ( is_array( $scan ) && ! empty( $scan['ok'] ) && $seen && $scan['time'] >= $detected[ $key ]['seen'] - 60 ) {
+				$count = isset( $scan['counts'][ $key ] ) ? (int) $scan['counts'][ $key ] : $count;
+			}
+			$others = isset( $loaders[ $key ] ) ? $loaders[ $key ] : array();
+			if ( $seen && ! $others ) {
+				$others = array( 'outro plugin ou o tema' );
+			}
+			$via = array();
+			if ( $lets ) {
+				$via[] = 'Lets Cookies (Integrações)';
+			}
+			$via = array_merge( $via, $others );
+
+			$name = isset( $catalog[ $key ] ) ? $catalog[ $key ]['name'] : $key;
+			if ( 'necessary' !== $category && ! in_array( $category, $enabled, true ) ) {
+				$status = 'error';
+				$text   = sprintf( 'A categoria %s está desligada na aba Geral: esta ferramenta nunca vai rodar.', $labels[ $category ] );
+			} elseif ( $lets && ( $seen || isset( $loaders[ $key ] ) ) ) {
+				$status = 'error';
+				$text   = sprintf( 'Instalada duas vezes: pelo Lets Cookies e por %s. Apague o campo na aba Integrações ou desligue a ferramenta em %s.', implode( ', ', $others ), implode( ', ', $others ) );
+			} elseif ( $count > 1 ) {
+				$status = 'error';
+				$text   = sprintf( 'O código aparece %d vezes na página inicial. Deixe só uma instalação (veja plugins como WPCode e o código do tema).', $count );
+			} elseif ( ! $lets && ! $seen ) {
+				$status = 'warning';
+				$text   = sprintf( '%s está ativo, mas a ferramenta não foi vista no site. Clique em "Verificar o site agora".', implode( ', ', $others ) );
+			} elseif ( ! $lets && empty( $s['page_blocking'] ) ) {
+				$status = 'error';
+				$text   = 'Carrega sem pedir consentimento: o bloqueio na página inteira está desligado.';
+			} else {
+				$status = 'ok';
+				$text   = sprintf( 'Só carrega depois do consentimento de %s.', $labels[ $category ] );
+			}
+			$rows[ $key ] = array(
+				'name'     => $name,
+				'category' => $labels[ $category ],
+				'via'      => $via,
+				'status'   => $status,
+				'text'     => $text,
+			);
+		}
+		return $rows;
+	}
+
+	/**
+	 * O pior estado entre os avisos gerais e as ferramentas.
+	 *
+	 * @param array $issues Avisos gerais.
+	 * @param array $report Linhas das ferramentas.
+	 * @return string ok|warning|error
+	 */
+	public static function worst( $issues, $report ) {
+		$all = array();
+		foreach ( $issues as $i ) {
+			$all[] = $i[0];
+		}
+		foreach ( $report as $r ) {
+			$all[] = $r['status'];
+		}
+		if ( in_array( 'error', $all, true ) ) {
+			return 'error';
+		}
+		return in_array( 'warning', $all, true ) ? 'warning' : 'ok';
+	}
+
+	/**
+	 * Problemas gerais do site, do mais grave para o menos grave.
+	 *
+	 * @param array $s         Configurações.
+	 * @param array $conflicts Outros gerenciadores ativos.
+	 * @return array [ [ status, texto ] ].
+	 */
+	public static function site_issues( $s, $conflicts ) {
+		$out = array();
+		if ( $conflicts ) {
+			$out[] = array( 'error', sprintf( 'Outro gerenciador de cookies está ativo: %s. Dois banners brigam entre si e um pode liberar o que o outro bloqueia. Desative em Plugins e deixe só o Lets Cookies.', implode( ', ', $conflicts ) ) );
+		}
+		if ( empty( $s['page_blocking'] ) ) {
+			$out[] = array( 'warning', 'O bloqueio na página inteira está desligado: ferramentas instaladas por outros plugins ou pelo tema carregam sem consentimento.' );
+		}
+		if ( '' === $s['policy_url'] ) {
+			$out[] = array( 'warning', 'Falta o link da Política de Cookies (logo abaixo): o banner fica sem o link para a política e para o exercício de direitos.' );
+		}
+		return $out;
+	}
+
+	/**
+	 * Visita a página inicial como um visitante, para atualizar a lista do
+	 * que o site carrega.
+	 *
+	 * @return array Resultado gravado.
+	 */
+	public static function run_scan() {
+		$token = wp_generate_password( 24, false );
+		set_transient( self::TOKEN, $token, 5 * MINUTE_IN_SECONDS );
+		$before = get_option( self::LAST_SCAN, array() );
+		$url    = add_query_arg( self::SCAN_ARG, $token, home_url( '/' ) );
+		$resp   = wp_remote_get(
+			$url,
+			array(
+				'timeout'     => 20,
+				'redirection' => 3,
+				'sslverify'   => apply_filters( 'https_local_ssl_verify', false ),
+				'headers'     => array( 'Cache-Control' => 'no-cache' ),
+			)
+		);
+		delete_transient( self::TOKEN );
+		$after = get_option( self::LAST_SCAN, array() );
+		if ( is_array( $after ) && ! empty( $after['ok'] ) && ( ! is_array( $before ) || empty( $before['time'] ) || $after['time'] !== $before['time'] ) ) {
+			return $after;
+		}
+		$error = is_wp_error( $resp )
+			? 'O servidor não conseguiu abrir a própria página inicial (' . $resp->get_error_message() . ').'
+			: 'A página inicial abriu (código ' . wp_remote_retrieve_response_code( $resp ) . '), mas não passou pelo Lets Cookies. Pode ser cache do servidor: limpe o cache e tente de novo.';
+		$result = array(
+			'time'   => time(),
+			'ok'     => false,
+			'error'  => $error,
+			'found'  => array(),
+			'counts' => array(),
+		);
+		update_option( self::LAST_SCAN, $result, false );
+		return $result;
 	}
 }

@@ -2,7 +2,7 @@
 
 Plugin WordPress de banner de cookies e registro de consentimento (LGPD) da Lets Marketing.
 
-**Status:** protótipo `0.6.0`, para testes em homologação. Não usar em produção antes do piloto e da revisão jurídica.
+**Status:** protótipo `0.7.0`, para testes em homologação. Não usar em produção antes do piloto e da revisão jurídica.
 
 ## Princípios
 
@@ -20,6 +20,8 @@ Os requisitos vêm do *Guia Orientativo Cookies e Proteção de Dados Pessoais* 
 - Integrações GA4, Google Tag Manager, Microsoft Clarity, RD Station, Google Ads, Meta Pixel e LinkedIn Insight: os scripts saem como `type="text/plain"` e só rodam após o consentimento da categoria.
 - Google Consent Mode v2 (tudo negado por padrão) e API de consentimento do Clarity. A cada escolha, o evento `lets_cookies_consent` vai para o dataLayer, para gatilhos do Tag Manager.
 - Bloqueio na página inteira: scripts e iframes que outros plugins ou o tema carregam por conta própria (Site Kit, plugin do RD Station, YouTube, AddToAny, Hotjar, Meta, LinkedIn, TikTok, Bing, Tag Manager colado no tema) viram `text/plain` com a categoria certa; pixels em `<noscript>` são retirados. O que for encontrado entra sozinho na lista de cookies. Exceções com o atributo `data-lets-ignore` ou o filtro `lets_cookies_block_rules`.
+- Situação do site (aba Geral): tabela com cada ferramenta encontrada, por onde ela entra (Integrações, Site Kit, plugin do RD Station, outro plugin ou o tema) e se está tudo certo. Avisa quando a ferramenta está instalada duas vezes, quando o código aparece repetido na página, quando a categoria está desligada e quando há outro gerenciador de cookies ativo (CookieYes, Complianz e outros, também com aviso em todo o painel). O botão "Verificar o site agora" abre a página inicial como um visitante e atualiza a lista.
+- Aba Integrações com instruções para o time de performance: onde achar cada ID e aviso no próprio campo quando a ferramenta já está instalada por outro caminho.
 - Aba Serviços e cookies: cadastro de outras ferramentas (nome, categoria, empresa, cookies e script) e escolha dos provedores de vídeo/mapa usados no site, sem código no tema.
 - Iframes de YouTube (trocado por youtube-nocookie), Vimeo, Spotify e Google Maps no conteúdo viram um aviso com o botão "Carregar conteúdo".
 - Registro de consentimento em tabela própria: ID aleatório, data UTC, versão da política, escolha por categoria, IP truncado em HMAC e hash encadeado. Exportação CSV e limpeza automática pelo prazo configurado.
