@@ -1,0 +1,563 @@
+From 6d06d2575b60b650fc6456804a737ba9936d8894 Mon Sep 17 00:00:00 2001
+From: Thiemy Simabuco <tsimabuco@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 19:06:15 -0300
+Subject: [PATCH] =?UTF-8?q?0.8.0:=20revis=C3=A3o=20pelas=20regras=20da=20A?=
+ =?UTF-8?q?NPD=20(acessibilidade,=20comprova=C3=A7=C3=A3o,=20novo=20consen?=
+ =?UTF-8?q?timento,=20encarregado,=20reCAPTCHA)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_012PMVr6i4XaXNWtvxLaSEXT
+---
+ README.md                      |   3 +-
+ assets/css/lets-cookies.css    |   8 +++
+ assets/js/lets-cookies.js      |  38 ++++++++++--
+ includes/class-admin.php       |  47 ++++++++++++++-
+ includes/class-blocker.php     | 105 ++++++++++++++++++++++++++++++++-
+ includes/class-catalog.php     |  14 ++++-
+ includes/class-consent-log.php |  16 +++++
+ includes/class-settings.php    |   4 ++
+ lets-cookies.php               |   4 +-
+ tests/js-tests.js              |  14 +++++
+ tests/php-tests.php            |  29 ++++++++-
+ 11 files changed, 268 insertions(+), 14 deletions(-)
+
+diff --git a/README.md b/README.md
+index a40e2a6..7e78e4a 100644
+--- a/README.md
++++ b/README.md
+@@ -2,7 +2,7 @@
+ 
+ Plugin WordPress de banner de cookies e registro de consentimento (LGPD) da Lets Marketing.
+ 
+-**Status:** protótipo `0.7.0`, para testes em homologação. Não usar em produção antes do piloto e da revisão jurídica.
++**Status:** protótipo `0.8.0`, para testes em homologação. Não usar em produção antes do piloto e da revisão jurídica.
+ 
+ ## Princípios
+ 
+@@ -21,6 +21,7 @@ Os requisitos vêm do *Guia Orientativo Cookies e Proteção de Dados Pessoais*
+ - Google Consent Mode v2 (tudo negado por padrão) e API de consentimento do Clarity. A cada escolha, o evento `lets_cookies_consent` vai para o dataLayer, para gatilhos do Tag Manager.
+ - Bloqueio na página inteira: scripts e iframes que outros plugins ou o tema carregam por conta própria (Site Kit, plugin do RD Station, YouTube, AddToAny, Hotjar, Meta, LinkedIn, TikTok, Bing, Tag Manager colado no tema) viram `text/plain` com a categoria certa; pixels em `<noscript>` são retirados. O que for encontrado entra sozinho na lista de cookies. Exceções com o atributo `data-lets-ignore` ou o filtro `lets_cookies_block_rules`.
+ - Situação do site (aba Geral): tabela com cada ferramenta encontrada, por onde ela entra (Integrações, Site Kit, plugin do RD Station, outro plugin ou o tema) e se está tudo certo. Avisa quando a ferramenta está instalada duas vezes, quando o código aparece repetido na página, quando a categoria está desligada e quando há outro gerenciador de cookies ativo (CookieYes, Complianz e outros, também com aviso em todo o painel). O botão "Verificar o site agora" abre a página inicial como um visitante e atualiza a lista.
++- Regras da ANPD revisadas na 0.8.0: banner como primeiro elemento da página (teclado e leitor de tela), código da escolha no painel de preferências para o visitante pedir comprovação, busca por esse código na aba Registro, aviso quando entram ferramentas novas depois da versão publicada (com o botão "Pedir consentimento de novo"), aviso quando falta o canal do encarregado e quando o contraste fica abaixo de 4,5:1, e reCAPTCHA listado como necessário sem ser bloqueado.
+ - Aba Integrações com instruções para o time de performance: onde achar cada ID e aviso no próprio campo quando a ferramenta já está instalada por outro caminho.
+ - Aba Serviços e cookies: cadastro de outras ferramentas (nome, categoria, empresa, cookies e script) e escolha dos provedores de vídeo/mapa usados no site, sem código no tema.
+ - Iframes de YouTube (trocado por youtube-nocookie), Vimeo, Spotify e Google Maps no conteúdo viram um aviso com o botão "Carregar conteúdo".
+diff --git a/assets/css/lets-cookies.css b/assets/css/lets-cookies.css
+index 9a83891..1545d47 100644
+--- a/assets/css/lets-cookies.css
++++ b/assets/css/lets-cookies.css
+@@ -107,6 +107,14 @@
+ 	outline-offset: 2px;
+ }
+ 
++/* Código da escolha, no painel de preferências. */
++.lets-ck-receipt {
++	margin: 12px 0 0;
++	font-size: 12px;
++	opacity: .85;
++	word-break: break-all;
++}
++
+ /* ---------- Preferências (2º nível) ---------- */
+ 
+ .lets-ck-overlay {
+diff --git a/assets/js/lets-cookies.js b/assets/js/lets-cookies.js
+index 33c4ee4..56a219f 100644
+--- a/assets/js/lets-cookies.js
++++ b/assets/js/lets-cookies.js
+@@ -324,12 +324,14 @@
+ 			bannerEl.hidden = false;
+ 			return;
+ 		}
+-		bannerEl = el('div', { className: 'lets-ck-banner lets-ck-pos-' + cfg.position, role: 'region', 'aria-label': T.title });
+-		bannerEl.appendChild(el('p', { className: 'lets-ck-title' }, T.title));
+-		bannerEl.appendChild(el('p', { className: 'lets-ck-text' }, T.message));
++		bannerEl = el('div', { className: 'lets-ck-banner lets-ck-pos-' + cfg.position, role: 'region', 'aria-labelledby': 'lets-ck-banner-title', 'aria-describedby': 'lets-ck-banner-text' });
++		bannerEl.appendChild(el('p', { className: 'lets-ck-title', id: 'lets-ck-banner-title' }, T.title));
++		bannerEl.appendChild(el('p', { className: 'lets-ck-text', id: 'lets-ck-banner-text' }, T.message));
+ 		bannerEl.appendChild(links());
+ 		bannerEl.appendChild(buttons(function () { openPrefs(); }));
+-		document.body.appendChild(bannerEl);
++		// No início da página: quem navega pelo teclado ou por leitor de tela
++		// encontra o aviso antes do conteúdo, e não só depois do rodapé.
++		document.body.insertBefore(bannerEl, document.body.firstChild);
+ 	}
+ 
+ 	function hideBanner() {
+@@ -356,12 +358,12 @@
+ 				head.appendChild(el('span', { className: 'lets-ck-always' }, T.always_active));
+ 			} else {
+ 				var label = el('label', { 'for': id, className: 'lets-ck-cat-name' }, cat.label);
+-				var input = el('input', { type: 'checkbox', id: id, role: 'switch', 'data-lets-cat': cat.key, className: 'lets-ck-switch' });
++				var input = el('input', { type: 'checkbox', id: id, role: 'switch', 'data-lets-cat': cat.key, className: 'lets-ck-switch', 'aria-describedby': id + '-desc' });
+ 				head.appendChild(label);
+ 				head.appendChild(input);
+ 			}
+ 			box.appendChild(head);
+-			box.appendChild(el('p', { className: 'lets-ck-cat-desc' }, cat.description));
++			box.appendChild(el('p', { className: 'lets-ck-cat-desc', id: 'lets-ck-cat-' + cat.key + '-desc' }, cat.description));
+ 			if (cat.cookies && cat.cookies.length) {
+ 				var det = el('details', { className: 'lets-ck-cookies' });
+ 				det.appendChild(el('summary', {}, U.view_cookies + ' (' + cat.cookies.length + ')'));
+@@ -382,6 +384,7 @@
+ 
+ 		dialog.appendChild(browserHelp());
+ 		dialog.appendChild(links());
++		dialog.appendChild(el('p', { className: 'lets-ck-receipt', 'aria-live': 'polite' }));
+ 		dialog.appendChild(buttons(null));
+ 		overlay.appendChild(dialog);
+ 
+@@ -421,12 +424,35 @@
+ 		Array.prototype.forEach.call(prefsEl.querySelectorAll('input[data-lets-cat]'), function (i) {
+ 			i.checked = granted(i.getAttribute('data-lets-cat'));
+ 		});
++		showReceipt();
+ 		prefsEl.hidden = false;
+ 		document.documentElement.classList.add('lets-ck-open');
+ 		var target = focusCat ? prefsEl.querySelector('input[data-lets-cat="' + focusCat + '"]') : null;
+ 		(target || prefsEl.querySelector('.lets-ck-close')).focus();
+ 	}
+ 
++	// Código e data da escolha atual, para o visitante pedir comprovação
++	// ou exercer direitos (LGPD, arts. 8º e 18).
++	function showReceipt() {
++		var box = prefsEl && prefsEl.querySelector('.lets-ck-receipt');
++		if (!box) {
++			return;
++		}
++		box.textContent = '';
++		if (!state || !state.id || !U.your_code) {
++			box.hidden = true;
++			return;
++		}
++		var text = U.your_code.replace('%s', state.id);
++		if (state.t && U.choice_date) {
++			try {
++				text += ' ' + U.choice_date.replace('%s', new Date(state.t).toLocaleString(document.documentElement.lang || undefined));
++			} catch (e) { /* data fica de fora */ }
++		}
++		box.textContent = text;
++		box.hidden = false;
++	}
++
+ 	function closePrefs() {
+ 		if (!prefsEl || prefsEl.hidden) {
+ 			return;
+diff --git a/includes/class-admin.php b/includes/class-admin.php
+index a91dc72..2a65667 100644
+--- a/includes/class-admin.php
++++ b/includes/class-admin.php
+@@ -20,9 +20,23 @@ class Lets_Cookies_Admin {
+ 		add_action( 'admin_notices', array( __CLASS__, 'notices' ) );
+ 		add_action( 'admin_init', array( __CLASS__, 'redirect_old_url' ) );
+ 		add_action( 'admin_post_lets_cookies_scan', array( __CLASS__, 'handle_scan' ) );
++		add_action( 'admin_post_lets_cookies_bump', array( __CLASS__, 'handle_bump' ) );
+ 		add_action( 'admin_head', array( __CLASS__, 'admin_styles' ) );
+ 	}
+ 
++	/**
++	 * Botão "Pedir consentimento de novo": aumenta a versão da política.
++	 */
++	public static function handle_bump() {
++		if ( ! current_user_can( 'manage_options' ) ) {
++			wp_die( 'Sem permissão.' );
++		}
++		check_admin_referer( 'lets_cookies_bump' );
++		Lets_Cookies_Health::bump_version();
++		wp_safe_redirect( add_query_arg( 'lc_bumped', '1', self::page_url() ) );
++		exit;
++	}
++
+ 	/**
+ 	 * Botão "Verificar o site agora".
+ 	 */
+@@ -224,6 +238,10 @@ class Lets_Cookies_Admin {
+ 							<?php $ratio = Lets_Cookies_Settings::contrast( $s['color_primary'], $s['color_button_text'] ); ?>
+ 							<p class="description">Contraste com a cor principal: <?php echo esc_html( number_format_i18n( $ratio, 1 ) ); ?>:1.
+ 							<?php if ( $ratio < 4.5 ) : ?><strong>Abaixo do mínimo recomendado (4,5:1): o texto dos botões fica difícil de ler.</strong><?php endif; ?></p>
++						<?php elseif ( 'color_background' === $key ) : ?>
++							<?php $ratio = Lets_Cookies_Settings::contrast( $s['color_background'], $s['color_text'] ); ?>
++							<p class="description">Contraste com a cor do texto: <?php echo esc_html( number_format_i18n( $ratio, 1 ) ); ?>:1.
++							<?php if ( $ratio < 4.5 ) : ?><strong>Abaixo do mínimo recomendado (4,5:1, WCAG AA): o texto do banner fica difícil de ler.</strong><?php endif; ?></p>
+ 						<?php endif; ?></td>
+ 					</tr>
+ 					<?php endforeach; ?>
+@@ -381,10 +399,23 @@ class Lets_Cookies_Admin {
+ 				</p>
+ 			<?php endif; ?>
+ 
++			<?php if ( isset( $_GET['lc_bumped'] ) ) : // phpcs:ignore WordPress.Security.NonceVerification.Recommended ?>
++				<p class="lc-alert lc-alert-ok"><?php echo esc_html( sprintf( 'Versão da política aumentada para %d: o banner volta a pedir consentimento a todos os visitantes.', (int) $s['policy_version'] ) ); ?></p>
++			<?php endif; ?>
++
+ 			<?php foreach ( $issues as $i ) : ?>
+ 				<p class="lc-alert lc-alert-<?php echo esc_attr( $i[0] ); ?>"><?php echo esc_html( $i[1] ); ?></p>
+ 			<?php endforeach; ?>
+ 
++			<?php if ( Lets_Cookies_Health::consent_change( $s ) ) : ?>
++			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="margin-top:8px">
++				<input type="hidden" name="action" value="lets_cookies_bump">
++				<?php wp_nonce_field( 'lets_cookies_bump' ); ?>
++				<button type="submit" class="button button-primary">Pedir consentimento de novo</button>
++				<span class="description" style="margin-left:8px">Aumenta a versão da política para <?php echo esc_html( (int) $s['policy_version'] + 1 ); ?>. Todos os visitantes veem o banner de novo.</span>
++			</form>
++			<?php endif; ?>
++
+ 			<?php if ( $report ) : ?>
+ 			<table class="widefat striped">
+ 				<thead><tr><th>Ferramenta</th><th>Instalada por</th><th>Categoria</th><th>Situação</th></tr></thead>
+@@ -653,7 +684,21 @@ class Lets_Cookies_Admin {
+ 			<?php wp_nonce_field( 'lets_cookies_export' ); ?>
+ 			<?php submit_button( 'Exportar CSV', 'secondary', 'submit', false ); ?>
+ 		</form>
+-		<h2>Últimos 50 registros</h2>
++		<?php
++		$search = isset( $_GET['lc_id'] ) ? strtolower( sanitize_text_field( wp_unslash( $_GET['lc_id'] ) ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
++		if ( '' !== $search ) {
++			$rows = Lets_Cookies_Consent_Log::by_consent_id( $search );
++		}
++		?>
++		<form method="get" style="margin:16px 0">
++			<input type="hidden" name="page" value="<?php echo esc_attr( self::PAGE ); ?>">
++			<input type="hidden" name="tab" value="registro">
++			<label for="lc-id"><strong>Buscar pelo código do visitante</strong></label><br>
++			<input id="lc-id" type="search" class="regular-text code" name="lc_id" value="<?php echo esc_attr( $search ); ?>" placeholder="3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90">
++			<?php submit_button( 'Buscar', 'secondary', '', false ); ?>
++			<p class="description">O visitante vê esse código em "Preferências de cookies". Use quando ele pedir a comprovação das escolhas ou exercer direitos (LGPD, arts. 18 e 19: resposta completa em até 15 dias).</p>
++		</form>
++		<h2><?php echo '' !== $search ? esc_html( sprintf( 'Registros do código %s (%d)', $search, count( (array) $rows ) ) ) : 'Últimos 50 registros'; ?></h2>
+ 		<table class="widefat striped">
+ 			<thead><tr><th>Data (UTC)</th><th>ID do visitante</th><th>Ação</th><th>Analíticos</th><th>Conteúdo incorporado</th><th>Marketing</th><th>Versão</th><th>Página</th></tr></thead>
+ 			<tbody>
+diff --git a/includes/class-blocker.php b/includes/class-blocker.php
+index 0be0acb..25c76fd 100644
+--- a/includes/class-blocker.php
++++ b/includes/class-blocker.php
+@@ -320,6 +320,10 @@ class Lets_Cookies_Page_Blocker {
+ 	 */
+ 	public static function rules() {
+ 		$rules = array(
++			// Necessários: só entram na lista de cookies, nunca são bloqueados.
++			array( 'any', 'google.com/recaptcha', 'recaptcha', 'necessary' ),
++			array( 'any', 'gstatic.com/recaptcha', 'recaptcha', 'necessary' ),
++			array( 'any', 'recaptcha.net/recaptcha', 'recaptcha', 'necessary' ),
+ 			array( 'src', 'googletagmanager.com/gtag/js?id=AW-', 'google_ads', 'marketing' ),
+ 			array( 'src', 'googletagmanager.com/gtag/js', 'ga4', 'analytics' ),
+ 			array( 'src', 'googletagmanager.com/gtm.js', 'gtm', 'analytics' ),
+@@ -390,7 +394,7 @@ class Lets_Cookies_Page_Blocker {
+ 			'#<noscript\b[^>]*>(.*?)</noscript\s*>#is',
+ 			function ( $m ) {
+ 				foreach ( Lets_Cookies_Page_Blocker::rules() as $rule ) {
+-					if ( 'code' !== $rule[0] && false !== stripos( $m[1], $rule[1] ) ) {
++					if ( 'necessary' !== $rule[3] && 'code' !== $rule[0] && false !== stripos( $m[1], $rule[1] ) ) {
+ 						return '';
+ 					}
+ 				}
+@@ -442,6 +446,10 @@ class Lets_Cookies_Page_Blocker {
+ 		if ( self::is_loader( $service, $src, $code ) ) {
+ 			self::$counts[ $service ] = ( isset( self::$counts[ $service ] ) ? self::$counts[ $service ] : 0 ) + 1;
+ 		}
++		// Necessário (reCAPTCHA): fica registrado para a lista de cookies, mas roda sem esperar.
++		if ( 'necessary' === $category ) {
++			return $m[0];
++		}
+ 
+ 		// Categoria desligada no site: o serviço nunca é autorizado, mas continua bloqueado.
+ 		$new = preg_replace( '#\stype\s*=\s*(["\'])[^"\']*\1|\stype\s*=\s*[^\s>]+#i', '', ' ' . $attrs );
+@@ -705,7 +713,10 @@ class Lets_Cookies_Health {
+ 			$via = array_merge( $via, $others );
+ 
+ 			$name = isset( $catalog[ $key ] ) ? $catalog[ $key ]['name'] : $key;
+-			if ( 'necessary' !== $category && ! in_array( $category, $enabled, true ) ) {
++			if ( 'necessary' === $category ) {
++				$status = 'ok';
++				$text   = 'Necessário para o site funcionar: carrega sem pedir consentimento e aparece na lista de cookies.';
++			} elseif ( ! in_array( $category, $enabled, true ) ) {
+ 				$status = 'error';
+ 				$text   = sprintf( 'A categoria %s está desligada na aba Geral: esta ferramenta nunca vai rodar.', $labels[ $category ] );
+ 			} elseif ( $lets && ( $seen || isset( $loaders[ $key ] ) ) ) {
+@@ -774,9 +785,99 @@ class Lets_Cookies_Health {
+ 		if ( '' === $s['policy_url'] ) {
+ 			$out[] = array( 'warning', 'Falta o link da Política de Cookies (logo abaixo): o banner fica sem o link para a política e para o exercício de direitos.' );
+ 		}
++		if ( '' === $s['rights_url'] ) {
++			$out[] = array( 'warning', 'Falta o link para exercer direitos (logo abaixo). A ANPD pede o contato do encarregado (DPO) publicado no site (Resolução CD/ANPD nº 18/2024): use a página do encarregado ou um mailto: com o e-mail dele.' );
++		}
++		$low = array();
++		if ( Lets_Cookies_Settings::contrast( $s['color_primary'], $s['color_button_text'] ) < 4.5 ) {
++			$low[] = 'botões';
++		}
++		if ( Lets_Cookies_Settings::contrast( $s['color_background'], $s['color_text'] ) < 4.5 ) {
++			$low[] = 'texto do banner';
++		}
++		if ( $low ) {
++			$out[] = array( 'warning', sprintf( 'Contraste abaixo de 4,5:1 (%s): parte dos visitantes não consegue ler o banner. Ajuste as cores logo abaixo.', implode( ' e ', $low ) ) );
++		}
++		$change = self::consent_change( $s );
++		if ( $change ) {
++			$out[] = array( 'warning', sprintf( 'Entraram ferramentas que pedem consentimento desde a versão %d da política: %s. Quem já aceitou não foi avisado delas. O Guia da ANPD pede novo consentimento quando a finalidade muda: use o botão "Pedir consentimento de novo".', (int) $s['policy_version'], implode( ', ', $change ) ) );
++		}
+ 		return $out;
+ 	}
+ 
++	const FINGERPRINT = 'lets_cookies_consent_services';
++
++	/**
++	 * Serviços que pedem consentimento hoje (sem os necessários), com seus cookies.
++	 *
++	 * @return array chave => [ nome, categoria, cookies ].
++	 */
++	public static function consent_services() {
++		$out = array();
++		foreach ( Lets_Cookies_Catalog::active_services() as $key => $service ) {
++			if ( 'necessary' === $service['category'] ) {
++				continue;
++			}
++			$names = array();
++			foreach ( (array) $service['cookies'] as $c ) {
++				$names[] = (string) $c[0];
++			}
++			sort( $names );
++			$out[ $key ] = array( $service['name'], $service['category'], $names );
++		}
++		ksort( $out );
++		return $out;
++	}
++
++	/**
++	 * Ferramentas que entraram depois da versão atual da política. A primeira
++	 * leitura de cada versão guarda o que estava ativo nela: aumentar a versão
++	 * (pelo botão ou à mão) é aceitar a lista nova.
++	 *
++	 * @param array      $s       Configurações.
++	 * @param array|null $current Serviços atuais (para testes).
++	 * @return array Nomes das ferramentas novas.
++	 */
++	public static function consent_change( $s, $current = null ) {
++		$current = null === $current ? self::consent_services() : $current;
++		$saved   = get_option( self::FINGERPRINT, array() );
++		$version = (int) $s['policy_version'];
++		if ( ! is_array( $saved ) || ! isset( $saved['version'], $saved['services'] ) || (int) $saved['version'] !== $version ) {
++			update_option( self::FINGERPRINT, array( 'version' => $version, 'services' => $current ), false );
++			return array();
++		}
++		$added = array();
++		foreach ( $current as $key => $info ) {
++			if ( ! isset( $saved['services'][ $key ] ) || $saved['services'][ $key ][1] !== $info[1] ) {
++				$added[] = $info[0];
++			}
++		}
++		return $added;
++	}
++
++	/**
++	 * Aumenta a versão da política e guarda a lista atual como aceita.
++	 *
++	 * @return int Versão nova.
++	 */
++	public static function bump_version() {
++		$opt     = get_option( Lets_Cookies_Settings::OPTION, array() );
++		$opt     = is_array( $opt ) ? $opt : array();
++		$s       = Lets_Cookies_Settings::get();
++		$version = (int) $s['policy_version'] + 1;
++		$opt['policy_version'] = $version;
++		// Grava só a versão: a limpeza do formulário mexeria em campos que não vieram nele.
++		$hook = 'sanitize_option_' . Lets_Cookies_Settings::OPTION;
++		$cb   = array( 'Lets_Cookies_Settings', 'sanitize' );
++		$had  = function_exists( 'remove_filter' ) && remove_filter( $hook, $cb );
++		update_option( Lets_Cookies_Settings::OPTION, $opt );
++		if ( $had ) {
++			add_filter( $hook, $cb );
++		}
++		update_option( self::FINGERPRINT, array( 'version' => $version, 'services' => self::consent_services() ), false );
++		return $version;
++	}
++
+ 	/**
+ 	 * Tira uma opção do cache em memória, para a próxima leitura ir ao banco.
+ 	 *
+diff --git a/includes/class-catalog.php b/includes/class-catalog.php
+index 7a3268e..9458d6b 100644
+--- a/includes/class-catalog.php
++++ b/includes/class-catalog.php
+@@ -28,6 +28,13 @@ class Lets_Cookies_Catalog {
+ 					array( 'lets_cookies_consent', 'Este site', 'Guarda a sua escolha sobre cookies, para o aviso não reaparecer a cada página.', '6 meses' ),
+ 				),
+ 			),
++			'recaptcha'    => array(
++				'name'     => 'Google reCAPTCHA',
++				'category' => 'necessary',
++				'cookies'  => array(
++					array( '_GRECAPTCHA', 'Google', 'Diferencia pessoas de robôs para proteger os formulários contra spam e fraude.', '6 meses', true, 'Tells people apart from bots to protect forms against spam and fraud.' ),
++				),
++			),
+ 			'ga4'          => array(
+ 				'name'     => 'Google Analytics',
+ 				'category' => 'analytics',
+@@ -201,12 +208,17 @@ class Lets_Cookies_Catalog {
+ 		// Ferramentas que outros plugins ou o tema carregam, encontradas pelo bloqueio na página inteira.
+ 		if ( ! empty( $settings['page_blocking'] ) && class_exists( 'Lets_Cookies_Page_Blocker' ) ) {
+ 			foreach ( Lets_Cookies_Page_Blocker::detected() as $key => $info ) {
+-				if ( isset( $all[ $key ] ) && ! isset( $active[ $key ] ) && in_array( $all[ $key ]['category'], $enabled, true ) ) {
++				if ( isset( $all[ $key ] ) && ! isset( $active[ $key ] ) && ( 'necessary' === $all[ $key ]['category'] || in_array( $all[ $key ]['category'], $enabled, true ) ) ) {
+ 					$active[ $key ] = $all[ $key ];
+ 				}
+ 			}
+ 		}
+ 
++		// reCAPTCHA marcado na aba Política: entra na lista mesmo antes de ser visto numa página.
++		if ( ! empty( $settings['policy']['recaptcha'] ) && isset( $all['recaptcha'] ) ) {
++			$active['recaptcha'] = $all['recaptcha'];
++		}
++
+ 		foreach ( self::custom_services() as $key => $service ) {
+ 			if ( 'necessary' === $service['category'] || in_array( $service['category'], $enabled, true ) ) {
+ 				$active[ $key ] = $service;
+diff --git a/includes/class-consent-log.php b/includes/class-consent-log.php
+index 51d50b7..4bcf5db 100644
+--- a/includes/class-consent-log.php
++++ b/includes/class-consent-log.php
+@@ -264,6 +264,22 @@ class Lets_Cookies_Consent_Log {
+ 		return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i ORDER BY id DESC LIMIT %d', $table, $limit ), ARRAY_A );
+ 	}
+ 
++	/**
++	 * Todos os registros de um visitante, do mais antigo ao mais novo.
++	 *
++	 * @param string $consent_id Código do visitante (UUID v4).
++	 * @return array
++	 */
++	public static function by_consent_id( $consent_id ) {
++		if ( ! preg_match( '/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', (string) $consent_id ) ) {
++			return array();
++		}
++		global $wpdb;
++		$table = self::table();
++		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
++		return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE consent_id = %s ORDER BY id ASC LIMIT 500', $table, $consent_id ), ARRAY_A );
++	}
++
+ 	/** Total de registros. */
+ 	public static function count() {
+ 		global $wpdb;
+diff --git a/includes/class-settings.php b/includes/class-settings.php
+index 9408a3d..95de218 100644
+--- a/includes/class-settings.php
++++ b/includes/class-settings.php
+@@ -201,6 +201,8 @@ class Lets_Cookies_Settings {
+ 				'embed_note'   => 'Requires consent to "Embedded content" cookies.',
+ 				'embed_open'   => 'Open on %s',
+ 				'embed_title'  => 'Content from %s',
++				'your_code'    => 'Code of your choice: %s. Quote it if you ask for proof of your choices or to exercise your rights.',
++				'choice_date'  => 'Last choice: %s.',
+ 			);
+ 		}
+ 		return array(
+@@ -215,6 +217,8 @@ class Lets_Cookies_Settings {
+ 			'embed_note'   => 'Requer autorização dos cookies de “Conteúdo incorporado”.',
+ 			'embed_open'   => 'Abrir no %s',
+ 			'embed_title'  => 'Conteúdo de %s',
++			'your_code'    => 'Código da sua escolha: %s. Informe esse código se pedir a comprovação das suas escolhas ou for exercer seus direitos.',
++			'choice_date'  => 'Última escolha: %s.',
+ 		);
+ 	}
+ 
+diff --git a/lets-cookies.php b/lets-cookies.php
+index b760c8a..1cabe67 100644
+--- a/lets-cookies.php
++++ b/lets-cookies.php
+@@ -3,7 +3,7 @@
+  * Plugin Name:       Lets Cookies
+  * Plugin URI:        https://letsite.com.br/
+  * Description:       Banner de cookies e registro de consentimento (LGPD) da Lets. Roda inteiro no próprio site: nenhuma requisição externa antes do consentimento e registro guardado no banco do WordPress.
+- * Version:           0.7.0
++ * Version:           0.8.0
+  * Requires at least: 6.2
+  * Requires PHP:      7.4
+  * Author:            Lets Marketing
+@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
+ 	exit;
+ }
+ 
+-define( 'LETS_COOKIES_VERSION', '0.7.0' );
++define( 'LETS_COOKIES_VERSION', '0.8.0' );
+ define( 'LETS_COOKIES_FILE', __FILE__ );
+ define( 'LETS_COOKIES_DIR', plugin_dir_path( __FILE__ ) );
+ define( 'LETS_COOKIES_URL', plugin_dir_url( __FILE__ ) );
+diff --git a/tests/js-tests.js b/tests/js-tests.js
+index f3c5993..d8d974e 100644
+--- a/tests/js-tests.js
++++ b/tests/js-tests.js
+@@ -163,6 +163,20 @@ await new Promise(r => setTimeout(r, 400));
+   ok(mod && mod.type === 'module' && mod.async === false && mod.src === 'https://snap.licdn.com/x.js', 'script module volta como module e mantém a ordem (sem async)');
+   ok(as && as.async === true, 'script com async no original continua async');
+ 
++  console.log('Acessibilidade e código da escolha (0.8.0)');
++  let w12 = await page(null, { config: { ui: { close: 'Fechar', view_cookies: 'Ver cookies', col_cookie: 'Cookie', col_provider: 'Provedor', col_purpose: 'Finalidade', col_duration: 'Prazo', your_code: 'Código da sua escolha: %s.', choice_date: 'Última escolha: %s.' } } });
++  const b12 = q(w12, '.lets-ck-banner');
++  ok(w12.document.body.firstElementChild === b12, 'banner é o primeiro elemento da página (teclado e leitor de tela chegam nele antes do conteúdo)');
++  ok(w12.document.getElementById(b12.getAttribute('aria-labelledby')) && w12.document.getElementById(b12.getAttribute('aria-describedby')), 'banner com título e texto ligados por aria-labelledby/aria-describedby');
++  click(w12, b12.querySelector('button[data-lets-action="customize"]'));
++  const sw12 = [...w12.document.querySelectorAll('.lets-ck-switch')];
++  ok(sw12.every(x => w12.document.getElementById(x.getAttribute('aria-describedby'))), 'cada chave lê a descrição da categoria');
++  ok(q(w12, '.lets-ck-receipt').hidden, 'sem escolha ainda, nenhum código aparece');
++  click(w12, [...q(w12, '.lets-ck-prefs').querySelectorAll('.lets-ck-actions button')][0]);
++  click(w12, q(w12, '#footer-link'));
++  const rc = q(w12, '.lets-ck-receipt');
++  ok(!rc.hidden && rc.textContent.includes('3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90'), 'depois da escolha, o painel mostra o código para pedir comprovação');
++
+   console.log('Link do menu');
+   let w11 = await page('lets_cookies_consent=' + encodeURIComponent(JSON.stringify({ v: 2, id: 'a', c: { analytics: false, embedded: false }, t: Date.now(), l: 1 })), { extra: '<ul><li class="menu-item lets-cookies-open"><a id="mi" href="https://site.test/en/#lets-cookies">Cookie preferences</a></li></ul>' });
+   click(w11, q(w11, '#mi'));
+diff --git a/tests/php-tests.php b/tests/php-tests.php
+index 5a6ae66..72f97ef 100644
+--- a/tests/php-tests.php
++++ b/tests/php-tests.php
+@@ -353,7 +353,7 @@ ok($r['ga4']['status']==='error' && strpos($r['ga4']['text'],'sem pedir')!==fals
+ $r = Lets_Cookies_Health::services_report($s7b, array('rdstation'=>array('category'=>'marketing','seen'=>time()-10,'count'=>3)), array(), array('ok'=>true,'time'=>time(),'counts'=>array('rdstation'=>1)));
+ ok($r['rdstation']['status']==='ok', 'verificação mais nova vale mais que a contagem antiga');
+ $iss = Lets_Cookies_Health::site_issues($s7c, array('CookieYes'));
+-ok($iss[0][0]==='error' && strpos($iss[0][1],'CookieYes')!==false && count($iss)===2, 'avisos gerais: outro gerenciador e bloqueio desligado');
++ok($iss[0][0]==='error' && strpos($iss[0][1],'CookieYes')!==false && strpos($iss[1][1],'bloqueio')!==false, 'avisos gerais: outro gerenciador e bloqueio desligado');
+ ok(Lets_Cookies_Health::worst(array(), array(array('status'=>'ok')))==='ok' && Lets_Cookies_Health::worst(array(array('warning','x')), array(array('status'=>'ok')))==='warning' && Lets_Cookies_Health::worst(array(), array(array('status'=>'error')))==='error', 'resumo pega o pior estado');
+ 
+ $pg = '<html><head><script src="https://d335luupugsy2.cloudfront.net/js/loader-scripts/a-loader.js"></script><script src="https://d335luupugsy2.cloudfront.net/js/loader-scripts/a-loader.js"></script>'
+@@ -372,5 +372,32 @@ $GLOBALS['transients']['lets_cookies_scan_token']=false;
+ ok(!Lets_Cookies_Page_Blocker::scan_requested(), 'sem código guardado, nenhuma verificação');
+ unset($_GET['lets_cookies_scan']);
+ 
++
++echo "Regras da ANPD (0.8.0)\n";
++$GLOBALS['opts']['lets_cookies_settings'] = array('enabled_categories'=>array('analytics','marketing'),'page_blocking'=>1,'policy_url'=>'https://site.test/p','rights_url'=>'','policy_version'=>3,'integrations'=>array('ga4'=>'G-ABC123')); $GLOBALS['opts']['lets_cookies_detected']=array();
++unset($GLOBALS['opts']['lets_cookies_consent_services']);
++$s8 = Lets_Cookies_Settings::get();
++$rc = Lets_Cookies_Page_Blocker::filter('<html><head><script src="https://www.google.com/recaptcha/api.js"></script></head><body><noscript><iframe src="https://www.google.com/recaptcha/api/fallback"></iframe></noscript></body></html>');
++ok(strpos($rc,'type="text/plain"')===false && strpos($rc,'recaptcha/api.js')!==false, 'reCAPTCHA não é bloqueado (necessário para os formulários)');
++ok(strpos($rc,'recaptcha/api/fallback')!==false, 'iframe do reCAPTCHA em <noscript> fica');
++ok(Lets_Cookies_Page_Blocker::counts()['recaptcha']===1, 'reCAPTCHA entra na lista do que o site usa');
++$cat = Lets_Cookies_Catalog::services();
++ok($cat['recaptcha']['category']==='necessary' && $cat['recaptcha']['cookies'][0][0]==='_GRECAPTCHA', 'reCAPTCHA no catálogo como necessário, com o cookie _GRECAPTCHA');
++$r8 = Lets_Cookies_Health::services_report($s8, array('recaptcha'=>array('category'=>'necessary','seen'=>time(),'count'=>1)), array());
++ok($r8['recaptcha']['status']==='ok' && strpos($r8['recaptcha']['text'],'Necessário')!==false, 'painel mostra o reCAPTCHA como necessário');
++$iss8 = Lets_Cookies_Health::site_issues($s8, array());
++ok((bool)array_filter($iss8, function($i){return strpos($i[1],'encarregado')!==false;}), 'sem canal de direitos: aviso do encarregado (Res. 18/2024)');
++$cur = array('ga4'=>array('Google Analytics','analytics',array('_ga')));
++ok(Lets_Cookies_Health::consent_change($s8,$cur)===array(), 'primeira leitura da versão guarda a lista sem avisar');
++$cur2 = $cur + array('meta'=>array('Meta Pixel','marketing',array('_fbp')));
++ok(Lets_Cookies_Health::consent_change($s8,$cur2)===array('Meta Pixel'), 'ferramenta nova depois da versão publicada: aviso para pedir consentimento de novo');
++ok(Lets_Cookies_Health::consent_change($s8,array())===array(), 'ferramenta que saiu não pede consentimento novo');
++$s8b=$s8; $s8b['policy_version']=4;
++ok(Lets_Cookies_Health::consent_change($s8b,$cur2)===array(), 'versão aumentada: a lista nova vira a aceita');
++$GLOBALS['opts']['lets_cookies_settings']['color_primary']='#ffff00'; $GLOBALS['opts']['lets_cookies_settings']['color_button_text']='#ffffff';
++$iss9 = Lets_Cookies_Health::site_issues(Lets_Cookies_Settings::get(), array());
++ok((bool)array_filter($iss9, function($i){return strpos($i[1],'Contraste')!==false;}), 'contraste baixo nos botões: aviso');
++ok(Lets_Cookies_Consent_Log::by_consent_id("x' OR 1=1")===array(), 'busca por código recusa o que não é UUID');
++
+ echo $fail ? "\n$fail FALHA(S)\n" : "\nTodos os testes passaram\n";
+ exit($fail?1:0);
+-- 
+2.43.0
+
