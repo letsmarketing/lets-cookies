@@ -36,7 +36,7 @@ class Lets_Cookies_Frontend {
 window.dataLayer = window.dataLayer || [];
 function gtag(){dataLayer.push(arguments);}
 gtag('consent', 'default', {ad_storage:'denied', ad_user_data:'denied', ad_personalization:'denied', analytics_storage:'denied', functionality_storage:'denied', personalization_storage:'denied', security_storage:'granted', wait_for_update:500});
-(function(){try{var m=document.cookie.match(/(?:^|; )<?php echo esc_js( self::COOKIE ); ?>=([^;]*)/);if(!m)return;var s=JSON.parse(decodeURIComponent(m[1]));if(!s||s.v!==<?php echo (int) $version; ?>||!s.c)return;var g=function(b){return b?'granted':'denied';};gtag('consent','update',{analytics_storage:g(s.c.analytics),ad_storage:g(s.c.marketing),ad_user_data:g(s.c.marketing),ad_personalization:g(s.c.marketing),functionality_storage:g(s.c.embedded)});}catch(e){}})();
+(function(){try{var m=document.cookie.match(/(?:^|; )<?php echo esc_js( self::COOKIE ); ?>=([^;]*)/);if(!m)return;var s=JSON.parse(decodeURIComponent(m[1]));if(!s||s.v!==<?php echo (int) $version; ?>||!s.c||s.g===0)return;var g=function(b){return b?'granted':'denied';};gtag('consent','update',{analytics_storage:g(s.c.analytics),ad_storage:g(s.c.marketing),ad_user_data:g(s.c.marketing),ad_personalization:g(s.c.marketing),functionality_storage:g(s.c.functional||s.c.embedded)});}catch(e){}})();
 </script>
 		<?php
 	}
@@ -146,10 +146,11 @@ gtag('consent', 'default', {ad_storage:'denied', ad_user_data:'denied', ad_perso
 			);
 		}
 
-		return array(
+		$config = array(
 			'version'      => (int) $settings['policy_version'],
 			'cookieName'   => self::COOKIE,
-			'cookieDays'   => 180,
+			'cookieDays'   => (int) $settings['consent_days'],
+			'consentDays'  => (int) $settings['consent_days'],
 			'categories'   => $categories,
 			'lang'         => $lang,
 			'texts'        => $texts,
@@ -162,6 +163,14 @@ gtag('consent', 'default', {ad_storage:'denied', ad_user_data:'denied', ad_perso
 			'clickToLoad'  => (bool) apply_filters( 'lets_cookies_click_to_load', ! empty( $settings['click_to_load'] ) ),
 			'browserLinks' => self::browser_links(),
 		);
+		$names = array();
+		foreach ( Lets_Cookies_Blocker::providers() as $prov ) {
+			$names[ $prov[0] ] = $prov[1];
+		}
+		$config['embedNames'] = $names;
+		// Foto do que este visitante vê, para o registro apontar para ela.
+		$config['notice'] = Lets_Cookies_Notices::id_for( $config );
+		return $config;
 	}
 
 	/**

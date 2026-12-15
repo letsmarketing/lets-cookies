@@ -203,9 +203,14 @@ class Lets_Cookies_Admin {
 						<p class="description">Aumente o número quando a política ou os cookies mudarem: o banner volta a pedir consentimento a todos.</p></td>
 					</tr>
 					<tr>
-						<th scope="row"><label for="lc-retention">Guarda do registro (dias)</label></th>
+						<th scope="row"><label for="lc-consent-days">Validade da escolha (dias)</label></th>
+						<td><input id="lc-consent-days" type="number" min="30" max="395" class="small-text" name="<?php echo esc_attr( self::field_name( 'consent_days' ) ); ?>" value="<?php echo esc_attr( $s['consent_days'] ); ?>">
+						<p class="description">Depois desse prazo, o aviso volta a aparecer e o visitante escolhe de novo (padrão: 180 dias).</p></td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="lc-retention">Guarda das evidências após o fim da validade (dias)</label></th>
 						<td><input id="lc-retention" type="number" min="30" max="3650" class="small-text" name="<?php echo esc_attr( self::field_name( 'retention_days' ) ); ?>" value="<?php echo esc_attr( $s['retention_days'] ); ?>">
-						<p class="description">Registros mais antigos são apagados automaticamente. Use o prazo definido na política do cliente.</p></td>
+						<p class="description">Cada registro fica guardado enquanto a escolha vale e por mais esse prazo; depois é apagado automaticamente. Use o prazo definido na política do cliente.</p></td>
 					</tr>
 					<tr>
 						<th scope="row">Posição do banner</th>
@@ -262,13 +267,14 @@ class Lets_Cookies_Admin {
 						'always_active'  => 'Rótulo "sempre ativos"',
 						'browser_info'   => 'Bloqueio pelo navegador',
 						'floating_label' => 'Rótulo do botão flutuante',
-						'cat_necessary'  => 'Descrição: Necessários',
+						'cat_necessary'  => 'Descrição: Estritamente necessários',
+						'cat_functional' => 'Descrição: Funcionais ou de preferências',
 						'cat_analytics'  => 'Descrição: Analíticos',
 						'cat_embedded'   => 'Descrição: Conteúdo incorporado',
 						'cat_marketing'  => 'Descrição: Marketing',
 					);
 					foreach ( $text_labels as $key => $label ) :
-						$long = in_array( $key, array( 'message', 'prefs_intro', 'browser_info', 'cat_necessary', 'cat_analytics', 'cat_embedded', 'cat_marketing' ), true );
+						$long = in_array( $key, array( 'message', 'prefs_intro', 'browser_info', 'cat_necessary', 'cat_functional', 'cat_analytics', 'cat_embedded', 'cat_marketing' ), true );
 						?>
 					<tr>
 						<th scope="row"><label for="lc-t-<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $label ); ?></label></th>
@@ -287,7 +293,7 @@ class Lets_Cookies_Admin {
 					</tr>
 					<?php
 					foreach ( $text_labels as $key => $label ) :
-						$long = in_array( $key, array( 'message', 'prefs_intro', 'browser_info', 'cat_necessary', 'cat_analytics', 'cat_embedded', 'cat_marketing' ), true );
+						$long = in_array( $key, array( 'message', 'prefs_intro', 'browser_info', 'cat_necessary', 'cat_functional', 'cat_analytics', 'cat_embedded', 'cat_marketing' ), true );
 						?>
 					<tr>
 						<th scope="row"><label for="lc-te-<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $label ); ?> (EN)</label></th>
@@ -485,7 +491,7 @@ class Lets_Cookies_Admin {
 			foreach ( (array) $s['enabled_categories'] as $cat ) {
 				$out[] = array( $name . '[enabled_categories][]', $cat );
 			}
-			foreach ( array( 'policy_url', 'rights_url', 'policy_version', 'retention_days', 'position', 'color_primary', 'color_text', 'color_background', 'color_button_text' ) as $key ) {
+			foreach ( array( 'policy_url', 'rights_url', 'policy_version', 'consent_days', 'retention_days', 'position', 'color_primary', 'color_text', 'color_background', 'color_button_text' ) as $key ) {
 				$out[] = array( $name . '[' . $key . ']', $s[ $key ] );
 			}
 			if ( $s['show_floating'] ) {
@@ -674,16 +680,29 @@ class Lets_Cookies_Admin {
 		$acts  = array(
 			'accept_all' => 'Aceitou todos',
 			'reject_all' => 'Rejeitou',
-			'custom'     => 'Personalizou',
-			'revoke'     => 'Revogou',
+			'custom'      => 'Personalizou',
+			'update'      => 'Alterou',
+			'revoke'      => 'Revogou',
+			'embed_allow' => 'Liberou um conteúdo',
+		);
+		$srcs  = array(
+			'banner' => 'Aviso',
+			'panel'  => 'Painel',
+			'embed'  => 'Conteúdo',
 		);
 		?>
-		<p><?php echo esc_html( sprintf( '%d registros guardados. Registros com mais de %d dias são apagados automaticamente.', $total, $s['retention_days'] ) ); ?></p>
-		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+		<p><?php echo esc_html( sprintf( '%d registros guardados. Cada registro fica guardado por %d dias (validade da escolha de %d dias + %d dias de guarda) e depois é apagado automaticamente. O registro não guarda IP nem página.', $total, Lets_Cookies_Consent_Log::keep_days(), $s['consent_days'], $s['retention_days'] ) ); ?></p>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline-block;margin-right:8px">
 			<input type="hidden" name="action" value="lets_cookies_export">
 			<?php wp_nonce_field( 'lets_cookies_export' ); ?>
-			<?php submit_button( 'Exportar CSV', 'secondary', 'submit', false ); ?>
+			<?php submit_button( 'Exportar registros (CSV)', 'secondary', 'submit', false ); ?>
 		</form>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline-block">
+			<input type="hidden" name="action" value="lets_cookies_export_notices">
+			<?php wp_nonce_field( 'lets_cookies_export_notices' ); ?>
+			<?php submit_button( sprintf( 'Exportar avisos apresentados (%d)', count( Lets_Cookies_Notices::all() ) ), 'secondary', 'submit', false ); ?>
+		</form>
+		<p class="description">"Avisos apresentados" guarda o texto, as categorias, as ferramentas, os cookies, os links e o idioma de cada versão do aviso. A coluna "Aviso" de cada registro aponta para uma delas.</p>
 		<?php
 		$search = isset( $_GET['lc_id'] ) ? strtolower( sanitize_text_field( wp_unslash( $_GET['lc_id'] ) ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		if ( '' !== $search ) {
@@ -700,21 +719,23 @@ class Lets_Cookies_Admin {
 		</form>
 		<h2><?php echo '' !== $search ? esc_html( sprintf( 'Registros do código %s (%d)', $search, count( (array) $rows ) ) ) : 'Últimos 50 registros'; ?></h2>
 		<table class="widefat striped">
-			<thead><tr><th>Data (UTC)</th><th>ID do visitante</th><th>Ação</th><th>Analíticos</th><th>Conteúdo incorporado</th><th>Marketing</th><th>Versão</th><th>Página</th></tr></thead>
+			<thead><tr><th>Data (UTC)</th><th>ID do visitante</th><th>Ação</th><th>Origem</th><th>Funcionais</th><th>Analíticos</th><th>Conteúdo incorporado</th><th>Marketing</th><th>Versão</th><th>Aviso</th></tr></thead>
 			<tbody>
 			<?php if ( ! $rows ) : ?>
-				<tr><td colspan="8">Nenhum registro ainda.</td></tr>
+				<tr><td colspan="10">Nenhum registro ainda.</td></tr>
 			<?php endif; ?>
 			<?php foreach ( $rows as $r ) : ?>
 				<tr>
 					<td><?php echo esc_html( $r['created_at'] ); ?></td>
 					<td><code><?php echo esc_html( $r['consent_id'] ); ?></code></td>
-					<td><?php echo esc_html( isset( $acts[ $r['action'] ] ) ? $acts[ $r['action'] ] : $r['action'] ); ?></td>
+					<td><?php echo esc_html( isset( $acts[ $r['action'] ] ) ? $acts[ $r['action'] ] : $r['action'] ); ?><?php echo $r['provider'] ? ' (' . esc_html( $r['provider'] ) . ')' : ''; ?></td>
+					<td><?php echo esc_html( isset( $srcs[ $r['source'] ] ) ? $srcs[ $r['source'] ] : $r['source'] ); ?></td>
+					<td><?php echo esc_html( $yes( $r['functional'] ) ); ?></td>
 					<td><?php echo esc_html( $yes( $r['analytics'] ) ); ?></td>
 					<td><?php echo esc_html( $yes( $r['embedded'] ) ); ?></td>
 					<td><?php echo esc_html( $yes( $r['marketing'] ) ); ?></td>
 					<td><?php echo esc_html( $r['policy_version'] ); ?></td>
-					<td><?php echo esc_html( $r['page'] ); ?></td>
+					<td><code><?php echo esc_html( $r['notice_id'] ); ?></code></td>
 				</tr>
 			<?php endforeach; ?>
 			</tbody>

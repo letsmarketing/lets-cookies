@@ -59,23 +59,49 @@ ok(lets_cookies_script('outra','x')==='', 'categoria inválida não gera script'
 
 echo "Validação do registro\n";
 $GLOBALS['opts']['lets_cookies_settings'] = array('enabled_categories'=>array('analytics','embedded'),'policy_version'=>2);
-$good = array('consent_id'=>'3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90','action'=>'custom','version'=>2,'choices'=>array('analytics'=>true,'embedded'=>false,'marketing'=>true),'page'=>'/contato/?email=a@b.com');
+$GLOBALS['opts']['lets_cookies_notices'] = array('a1b2c3d4e5f6'=>array('created'=>time(),'last_seen'=>time(),'notice'=>array()));
+$good = array('consent_id'=>'3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90','action'=>'custom','version'=>2,'notice'=>'a1b2c3d4e5f6','source'=>'panel','choices'=>array('functional'=>true,'analytics'=>true,'embedded'=>false,'marketing'=>true),'page'=>'/contato/?email=a@b.com');
 $v = Lets_Cookies_Consent_Log::validate($good);
 ok(is_array($v), 'corpo válido aceito');
-ok(is_array($v) && $v['choices']['marketing']===false, 'categoria desligada no site nunca registrada como aceita');
-ok(is_array($v) && $v['page']==='/contato/', 'query string removida da página (sem dados pessoais)');
+ok(is_array($v) && $v['choices']['marketing']===false && $v['choices']['functional']===false, 'categoria desligada no site nunca registrada como aceita');
+ok(is_array($v) && !isset($v['page']) && !isset($v['ip_hash']), 'registro não guarda página nem IP (0.9.0)');
+ok(is_array($v) && $v['notice']==='a1b2c3d4e5f6' && $v['source']==='panel' && $v['provider']==='', 'registro aponta para o aviso apresentado e a origem');
+ok(is_wp_error(Lets_Cookies_Consent_Log::validate(array_merge($good,array('notice'=>'ffffffffffff')))), 'aviso que o site nunca mostrou recusado');
+ok(is_wp_error(Lets_Cookies_Consent_Log::validate(array_merge($good,array('source'=>'email')))), 'origem desconhecida recusada');
+ok(is_wp_error(Lets_Cookies_Consent_Log::validate(array_merge($good,array('provider'=>'youtube')))), 'provedor só vale para liberar um conteúdo');
+$GLOBALS['opts']['lets_cookies_settings']['enabled_categories']=array('analytics','embedded');
+$ea = Lets_Cookies_Consent_Log::validate(array_merge($good,array('action'=>'embed_allow','source'=>'embed','provider'=>'youtube','choices'=>array('functional'=>false,'analytics'=>false,'embedded'=>false,'marketing'=>false))));
+ok(is_array($ea) && $ea['provider']==='youtube', 'liberar só o YouTube registrado com o provedor');
+ok(is_wp_error(Lets_Cookies_Consent_Log::validate(array_merge($good,array('action'=>'embed_allow','source'=>'panel','provider'=>'youtube')))), 'liberar conteúdo fora do aviso do conteúdo recusado');
+ok(is_wp_error(Lets_Cookies_Consent_Log::validate(array_merge($good,array('action'=>'embed_allow','source'=>'embed','provider'=>'You Tube!')))), 'provedor com caracteres estranhos recusado');
 ok(is_wp_error(Lets_Cookies_Consent_Log::validate(array_merge($good,array('consent_id'=>'abc')))), 'ID fora do formato UUID v4 recusado');
 ok(is_wp_error(Lets_Cookies_Consent_Log::validate(array_merge($good,array('action'=>'hack')))), 'ação desconhecida recusada');
 ok(is_wp_error(Lets_Cookies_Consent_Log::validate(array_merge($good,array('version'=>3)))), 'versão maior que a atual recusada');
 ok(is_wp_error(Lets_Cookies_Consent_Log::validate(array_merge($good,array('choices'=>array('analytics'=>'yes'))))), 'escolha não booleana recusada');
 ok(is_wp_error(Lets_Cookies_Consent_Log::validate(array_merge($good,array('action'=>'reject_all')))), 'rejeitar com categoria aceita recusado (incoerente)');
-ok(is_wp_error(Lets_Cookies_Consent_Log::validate(array_merge($good,array('choices'=>array('a'=>false,'b'=>false,'c'=>false,'d'=>false))))), 'categorias a mais recusadas');
+ok(is_wp_error(Lets_Cookies_Consent_Log::validate(array_merge($good,array('choices'=>array('a'=>false,'b'=>false,'c'=>false,'d'=>false,'e'=>false))))), 'categorias a mais recusadas');
 
-$inj = Lets_Cookies_Consent_Log::validate(array_merge($good,array('page'=>'=HYPERLINK("http://mal.example","x")')));
-ok(is_array($inj) && $inj['page']==='/', 'texto de fórmula no campo página vira "/"');
-$inj2 = Lets_Cookies_Consent_Log::validate(array_merge($good,array('page'=>'/a b<script>')));
-ok(is_array($inj2) && $inj2['page']==='/', 'caminho com caracteres estranhos vira "/"');
+ok(Lets_Cookies_Consent_Log::keep_days()===180+365, 'guarda = validade da escolha + prazo de guarda');
 ok(Lets_Cookies_Consent_Log::csv_safe('=1+1')==="'=1+1" && Lets_Cookies_Consent_Log::csv_safe('-2')==="'-2" && Lets_Cookies_Consent_Log::csv_safe('/contato/')==='/contato/', 'exportação CSV neutraliza células que viram fórmula');
+
+echo "Aviso apresentado e textos (0.9.0)\n";
+$cfgN = array('lang'=>'pt','version'=>2,'consentDays'=>180,'texts'=>array('message'=>'m'),'ui'=>array('embed_notice'=>'e'),'policyUrl'=>'https://site.test/p','rightsUrl'=>'',
+  'categories'=>array(array('key'=>'necessary','label'=>'Estritamente necessários','description'=>'d','required'=>true,'cookies'=>array(array('name'=>'lets_cookies_consent','provider'=>'Este site','purpose'=>'p','duration'=>'6 meses')))));
+$GLOBALS['opts']['lets_cookies_notices']=array();
+$n1 = Lets_Cookies_Notices::id_for($cfgN);
+ok(preg_match('/^[0-9a-f]{12}$/',$n1) && Lets_Cookies_Notices::exists($n1), 'foto do aviso criada com código de 12 caracteres');
+ok(Lets_Cookies_Notices::id_for($cfgN)===$n1 && count(Lets_Cookies_Notices::all())===1, 'mesmo aviso, mesmo código (sem duplicar)');
+$cfgN2=$cfgN; $cfgN2['texts']['message']='outro texto';
+ok(Lets_Cookies_Notices::id_for($cfgN2)!==$n1 && count(Lets_Cookies_Notices::all())===2, 'texto mudou: novo aviso guardado, o antigo continua');
+$cfgN3=$cfgN; $cfgN3['lang']='en';
+ok(Lets_Cookies_Notices::id_for($cfgN3)!==$n1, 'idioma faz parte do aviso');
+$old = Lets_Cookies_Settings::OLD_DEFAULTS_PT; $k = array_key_first($old);
+$GLOBALS['opts']['lets_cookies_settings'] = array('texts'=>array($k=>$old[$k],'title'=>'Título próprio'));
+Lets_Cookies_Settings::migrate_texts();
+$mt = Lets_Cookies_Settings::get();
+ok($mt['texts'][$k]!==$old[$k] && $mt['texts']['title']==='Título próprio', 'texto padrão antigo trocado pelo novo; texto personalizado mantido');
+$GLOBALS['opts']['lets_cookies_settings'] = array('enabled_categories'=>array('analytics','embedded'),'policy_version'=>2);
+$GLOBALS['opts']['lets_cookies_notices'] = array('a1b2c3d4e5f6'=>array('created'=>time(),'last_seen'=>time(),'notice'=>array()));
 
 echo "Hash do IP\n";
 $h1 = Lets_Cookies_Consent_Log::ip_hash('200.150.10.25'); $h2 = Lets_Cookies_Consent_Log::ip_hash('200.150.10.99');
@@ -135,7 +161,7 @@ ok($c3['purpose']==='Finalidade em português.', 'cookie sem tradução mantém 
 ok(Lets_Cookies_Settings::localize_url('https://site.test/politica/')==='https://site.test/en/politica/', 'link da política vai para /en/');
 ok(Lets_Cookies_Settings::localize_url('mailto:dpo@site.test')==='mailto:dpo@site.test', 'e-mail não muda');
 $emb=Lets_Cookies_Blocker::filter_content('<iframe src="https://www.youtube.com/embed/abc123XYZ"></iframe>');
-ok(strpos($emb,'Load content')!==false && strpos($emb,'Carregar conteúdo')===false, 'aviso dos vídeos em inglês');
+ok(strpos($emb,'Load this content')!==false && strpos($emb,'Carregar este conteúdo')===false, 'aviso dos vídeos em inglês');
 $san3=Lets_Cookies_Settings::sanitize(array('texts_en'=>array('title'=>'Privacy at BVZ','accept_all'=>'  ')));
 ok($san3['texts_en']['title']==='Privacy at BVZ' && $san3['texts_en']['accept_all']==='Accept all', 'textos em inglês salvos; vazio volta ao padrão');
 $GLOBALS['lc_lang']='pt';
@@ -262,15 +288,15 @@ echo "Tabela da política (0.4.0)\n";
 $GLOBALS['opts']['lets_cookies_settings'] = array('enabled_categories'=>array('analytics','embedded'),'integrations'=>array('ga4'=>'G-ABC123'),'embed_providers'=>array('youtube'),'page_blocking'=>0,
   'custom_services'=>array(array('name'=>'Hotjar','category'=>'analytics','provider'=>'Hotjar Ltd.','cookies'=>array(array('_hjSession_1','Une as páginas.','30 minutos','Links pages.')),'src'=>'','code'=>'')));
 $tb = Lets_Cookies_Shortcodes::table(array());
-ok(strpos($tb,'<h3>Necessários</h3>')!==false && strpos($tb,'<h3>Analíticos</h3>')!==false && strpos($tb,'<h3>Conteúdo incorporado</h3>')!==false, 'tabela tem as categorias ativas');
+ok(strpos($tb,'<h3>Estritamente necessários</h3>')!==false && strpos($tb,'<h3>Analíticos</h3>')!==false && strpos($tb,'<h3>Conteúdo incorporado</h3>')!==false, 'tabela tem as categorias ativas');
 ok(strpos($tb,'Marketing')===false, 'categoria desligada fica fora');
 ok(strpos($tb,'_ga_ABC123')!==false && strpos($tb,'_hjSession_1')!==false && strpos($tb,'VISITOR_INFO1_LIVE')!==false && strpos($tb,'vuid')===false, 'mesmos cookies do painel (GA com ID, serviço cadastrado, só YouTube)');
-ok(strpos($tb,'<th scope="col">Finalidade</th>')!==false && strpos($tb,'Essenciais ao funcionamento')!==false, 'cabeçalhos e descrição da categoria em português');
-ok(strpos(Lets_Cookies_Shortcodes::table(array('descricao'=>'nao','titulo'=>'h4')),'<h4>Necessários</h4>')!==false && strpos(Lets_Cookies_Shortcodes::table(array('descricao'=>'nao')),'Essenciais ao funcionamento')===false, 'atributos descricao e titulo funcionam');
+ok(strpos($tb,'<th scope="col">Finalidade</th>')!==false && strpos($tb,'viabilizar o funcionamento adequado')!==false, 'cabeçalhos e descrição da categoria em português');
+ok(strpos(Lets_Cookies_Shortcodes::table(array('descricao'=>'nao','titulo'=>'h4')),'<h4>Estritamente necessários</h4>')!==false && strpos(Lets_Cookies_Shortcodes::table(array('descricao'=>'nao')),'viabilizar o funcionamento adequado')===false, 'atributos descricao e titulo funcionam');
 ok(strpos(Lets_Cookies_Shortcodes::table(array('titulo'=>'script')),'<script>')===false, 'título não aceita tag qualquer');
 $GLOBALS['lc_lang']='en';
 $te = Lets_Cookies_Shortcodes::table('');
-ok(strpos($te,'<h3>Necessary</h3>')!==false && strpos($te,'<th scope="col">Purpose</th>')!==false && strpos($te,'Links pages.')!==false && strpos($te,'2 years')!==false && strpos($te,'This site')!==false, 'tabela em inglês nas páginas /en/');
+ok(strpos($te,'<h3>Strictly necessary</h3>')!==false && strpos($te,'<th scope="col">Purpose</th>')!==false && strpos($te,'Links pages.')!==false && strpos($te,'2 years')!==false && strpos($te,'This site')!==false, 'tabela em inglês nas páginas /en/');
 ok(strpos(Lets_Cookies_Shortcodes::preferences(''),'>Cookie preferences</a>')!==false, 'link de preferências em inglês por padrão');
 $GLOBALS['lc_lang']='pt';
 ok(strpos(Lets_Cookies_Shortcodes::preferences(array('texto'=>'Cookies')),'class="lets-cookies-open">Cookies</a>')!==false, 'texto do link de preferências personalizável');

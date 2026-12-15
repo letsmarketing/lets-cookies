@@ -500,7 +500,7 @@ class Lets_Cookies_Policy {
 		if ( in_array( 'curriculos', $forms, true ) ) {
 			$html .= '<li>' . sprintf( esc_html( self::x( 'Currículos: até %d meses após o envio.', 'Résumés: up to %d months after submission.' ) ), (int) $p['retention_cv'] ) . '</li>';
 		}
-		$html .= '<li>' . sprintf( esc_html( self::x( 'Registro das suas escolhas sobre cookies: %d dias.', 'Record of your cookie choices: %d days.' ) ), (int) $s['retention_days'] ) . '</li>';
+		$html .= '<li>' . sprintf( esc_html( self::x( 'Registro das suas escolhas sobre cookies: enquanto a escolha valer (%1$d dias) e por mais %2$d dias, para comprovação.', 'Record of your cookie choices: while your choice is valid (%1$d days) and for %2$d more days, as evidence.' ) ), (int) $s['consent_days'], (int) $s['retention_days'] ) . '</li>';
 		$html .= '<li>' . esc_html( self::x( 'Cookies: o prazo de cada um está na tabela da seção sobre cookies.', 'Cookies: the duration of each one is in the table in the cookies section.' ) ) . '</li></ul>';
 		$html .= '<p>' . esc_html( self::x( 'Depois desses prazos, os dados são eliminados ou anonimizados, salvo quando precisarmos guardá-los para cumprir obrigação legal ou para defender nossos direitos.', 'After these periods, data is deleted or anonymized, unless we need to keep it to comply with a legal obligation or to defend our rights.' ) ) . '</p>';
 

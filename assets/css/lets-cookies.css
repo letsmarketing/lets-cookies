@@ -107,6 +107,28 @@
 	outline-offset: 2px;
 }
 
+/* Conteúdos autorizados um a um. */
+.lets-ck-individual {
+	margin: 12px 0 0;
+	font-size: 13px;
+}
+.lets-ck-individual p {
+	margin: 0 0 4px;
+}
+.lets-ck-link-btn {
+	background: none;
+	border: 0;
+	padding: 0;
+	color: inherit;
+	text-decoration: underline;
+	cursor: pointer;
+	font: inherit;
+}
+.lets-ck-link-btn:focus-visible {
+	outline: 3px solid currentColor;
+	outline-offset: 2px;
+}
+
 /* Código da escolha, no painel de preferências. */
 .lets-ck-receipt {
 	margin: 12px 0 0;

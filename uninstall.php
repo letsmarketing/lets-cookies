@@ -26,4 +26,5 @@ if ( defined( 'LETS_COOKIES_DELETE_DATA' ) && LETS_COOKIES_DELETE_DATA ) {
 	$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}lets_cookies_log" );
 	delete_option( 'lets_cookies_settings' );
 	delete_option( 'lets_cookies_db_version' );
+	delete_option( 'lets_cookies_notices' ); // Avisos apresentados: são prova, saem só junto com os registros.
 }

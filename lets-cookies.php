@@ -3,7 +3,7 @@
  * Plugin Name:       Lets Cookies
  * Plugin URI:        https://letsite.com.br/
  * Description:       Banner de cookies e registro de consentimento (LGPD) da Lets. Roda inteiro no próprio site: nenhuma requisição externa antes do consentimento e registro guardado no banco do WordPress.
- * Version:           0.8.0
+ * Version:           0.9.0
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Author:            Lets Marketing
@@ -17,11 +17,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'LETS_COOKIES_VERSION', '0.8.0' );
+define( 'LETS_COOKIES_VERSION', '0.9.0' );
 define( 'LETS_COOKIES_FILE', __FILE__ );
 define( 'LETS_COOKIES_DIR', plugin_dir_path( __FILE__ ) );
 define( 'LETS_COOKIES_URL', plugin_dir_url( __FILE__ ) );
-define( 'LETS_COOKIES_DB_VERSION', '1' );
+define( 'LETS_COOKIES_DB_VERSION', '2' );
 
 /*
  * Endereço de atualização. Fica numa constante para que a troca do GitHub

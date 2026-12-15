@@ -10,9 +10,11 @@
 		return;
 	}
 
-	var CATS = ['analytics', 'embedded', 'marketing'];
+	var CATS = ['functional', 'analytics', 'embedded', 'marketing'];
 	var T = cfg.texts || {};
 	var U = cfg.ui || { close: 'Fechar', view_cookies: 'Ver cookies', col_cookie: 'Cookie', col_provider: 'Provedor', col_purpose: 'Finalidade', col_duration: 'Prazo' };
+	U.embed_allowed = U.embed_allowed || 'Autorizados individualmente: %s.';
+	U.embed_clear = U.embed_clear || 'Remover autorizações individuais';
 	var enabled = cfg.categories
 		.filter(function (c) { return !c.required; })
 		.map(function (c) { return c.key; });
@@ -64,6 +66,16 @@
 		return !!(state && state.c && state.c[cat] === true);
 	}
 
+	/* Escolha geral feita (g: 0 = só autorizou um conteúdo específico). */
+	function hasChoice() {
+		return !!(state && state.g !== 0);
+	}
+
+	/* Provedor de conteúdo incorporado autorizado individualmente. */
+	function providerAllowed(svc) {
+		return !!(state && state.p && svc && state.p.indexOf(svc) !== -1);
+	}
+
 	/* ---------- Ativação do que foi autorizado ---------- */
 
 	function activateScripts() {
@@ -103,12 +115,12 @@
 				ad_storage: g(granted('marketing')),
 				ad_user_data: g(granted('marketing')),
 				ad_personalization: g(granted('marketing')),
-				functionality_storage: g(granted('embedded'))
+				functionality_storage: g(granted('functional') || granted('embedded'))
 			});
 		}
 		/* Evento para gatilhos do Tag Manager. */
 		window.dataLayer = window.dataLayer || [];
-		window.dataLayer.push({ event: 'lets_cookies_consent', lets_cookies: { analytics: granted('analytics'), embedded: granted('embedded'), marketing: granted('marketing') } });
+		window.dataLayer.push({ event: 'lets_cookies_consent', lets_cookies: { functional: granted('functional'), analytics: granted('analytics'), embedded: granted('embedded'), marketing: granted('marketing') } });
 	}
 
 	/* O Clarity só existe depois que o script é ativado, por isso vem depois. */
@@ -141,17 +153,20 @@
 	}
 
 	function loadPendingEmbeds() {
-		if (!granted('embedded')) {
-			return;
-		}
-		// Com "carregar só no clique", só abre o conteúdo que o visitante clicou antes de autorizar.
-		var sel = cfg.clickToLoad ? '.lets-ck-embed.is-pending:not(.is-loaded)' : '.lets-ck-embed:not(.is-loaded)';
-		Array.prototype.forEach.call(document.querySelectorAll(sel), loadEmbed);
+		Array.prototype.forEach.call(document.querySelectorAll('.lets-ck-embed:not(.is-loaded)'), function (box) {
+			if (providerAllowed(box.getAttribute('data-lets-service'))) {
+				loadEmbed(box);
+			} else if (granted('embedded') && (!cfg.clickToLoad || box.classList.contains('is-pending'))) {
+				// Com "carregar só no clique", só abre o conteúdo que o visitante clicou antes de autorizar.
+				loadEmbed(box);
+			}
+		});
 	}
 
 	/* Apaga cookies próprios de categorias revogadas (os de terceiros não são acessíveis). */
 	function clearRevokedCookies(prev) {
 		var known = {
+			functional: [],
 			analytics: [/^_ga($|_)/, /^_clck$/, /^_clsk$/],
 			marketing: [/^_fbp$/, /^__trf\.src$/, /^rdtrk$/],
 			embedded: []
@@ -180,13 +195,15 @@
 	 * confirmar, a escolha fica marcada como pendente (l: 0) e é reenviada na
 	 * próxima página, para nenhuma escolha ficar sem registro por falha de rede.
 	 */
-	function log(action) {
+	function log(action, source, provider) {
 		if (!cfg.restUrl || !window.fetch) {
 			return;
 		}
 		var choices = {};
 		CATS.forEach(function (c) { choices[c] = granted(c); });
 		state.a = action;
+		state.s = source;
+		state.r = provider || '';
 		state.l = 0;
 		writeState(state);
 		var current = state;
@@ -199,9 +216,11 @@
 				body: JSON.stringify({
 					consent_id: state.id,
 					version: cfg.version,
+					notice: cfg.notice,
 					action: action,
-					choices: choices,
-					page: window.location.pathname
+					source: source,
+					provider: provider || '',
+					choices: choices
 				})
 			}).then(function (res) {
 				// 2xx: registrado. 400: corpo recusado, não adianta reenviar.
@@ -219,20 +238,30 @@
 
 	/* ---------- Salvar escolha ---------- */
 
-	function save(choices, action) {
+	function save(choices, action, source) {
 		var prev = state;
-		var revoked = prev && CATS.some(function (c) { return prev.c[c] && !choices[c]; });
+		var hadChoice = hasChoice();
+		var prevProviders = prev && prev.p ? prev.p : [];
+		var providers = action === 'reject_all' ? [] : prevProviders;
+		var revoked = !!(prev && (CATS.some(function (c) { return prev.c[c] && !choices[c]; }) || providers.length < prevProviders.length));
 		state = {
 			v: cfg.version,
 			id: prev && prev.id ? prev.id : uuid(),
 			c: choices,
+			p: providers,
+			g: 1,
 			t: Date.now()
 		};
 		writeState(state);
-		if (revoked && action === 'custom') {
-			action = CATS.some(function (c) { return choices[c]; }) ? 'custom' : 'revoke';
+		// Depois da primeira escolha: personalizar vira "alterou"; tirar o que estava autorizado e
+		// ficar sem nada vira "revogou". Aceitar/Rejeitar todos mantêm o nome do botão clicado.
+		var nothing = !CATS.some(function (c) { return choices[c]; }) && !providers.length;
+		if (hadChoice && revoked && nothing) {
+			action = 'revoke';
+		} else if (hadChoice && action === 'custom') {
+			action = 'update';
 		}
-		log(action);
+		log(action, source);
 		closePrefs();
 		hideBanner();
 		showFloating();
@@ -276,8 +305,9 @@
 		var reject = el('button', { type: 'button', className: 'lets-ck-btn', 'data-lets-action': 'reject' }, T.reject_all);
 		var custom = el('button', { type: 'button', className: 'lets-ck-btn', 'data-lets-action': 'customize' }, onCustomize ? T.customize : T.save);
 		var accept = el('button', { type: 'button', className: 'lets-ck-btn', 'data-lets-action': 'accept' }, T.accept_all);
-		reject.addEventListener('click', function () { save(all(false), 'reject_all'); });
-		accept.addEventListener('click', function () { save(all(true), 'accept_all'); });
+		var source = onCustomize ? 'banner' : 'panel';
+		reject.addEventListener('click', function () { save(all(false), 'reject_all', source); });
+		accept.addEventListener('click', function () { save(all(true), 'accept_all', source); });
 		custom.addEventListener('click', onCustomize || saveFromPrefs);
 		row.appendChild(reject);
 		row.appendChild(custom);
@@ -382,6 +412,7 @@
 			dialog.appendChild(box);
 		});
 
+		dialog.appendChild(el('div', { className: 'lets-ck-individual' }));
 		dialog.appendChild(browserHelp());
 		dialog.appendChild(links());
 		dialog.appendChild(el('p', { className: 'lets-ck-receipt', 'aria-live': 'polite' }));
@@ -425,6 +456,7 @@
 			i.checked = granted(i.getAttribute('data-lets-cat'));
 		});
 		showReceipt();
+		showIndividual();
 		prefsEl.hidden = false;
 		document.documentElement.classList.add('lets-ck-open');
 		var target = focusCat ? prefsEl.querySelector('input[data-lets-cat="' + focusCat + '"]') : null;
@@ -469,7 +501,58 @@
 		Array.prototype.forEach.call(prefsEl.querySelectorAll('input[data-lets-cat]'), function (i) {
 			c[i.getAttribute('data-lets-cat')] = i.checked;
 		});
-		save(c, 'custom');
+		save(c, 'custom', 'panel');
+	}
+
+	/*
+	 * Autorização de um conteúdo específico: libera só aquele provedor, sem
+	 * mexer nas categorias. Sem escolha geral ainda, o aviso continua na tela.
+	 */
+	function allowProvider(svc) {
+		if (!svc || !/^[a-z0-9_-]{1,40}$/.test(svc)) {
+			return;
+		}
+		if (!state) {
+			state = { v: cfg.version, id: uuid(), c: all(false), p: [], g: 0, t: Date.now() };
+		}
+		state.p = (state.p || []).filter(function (x) { return x !== svc; }).concat([svc]);
+		writeState(state);
+		log('embed_allow', 'embed', svc);
+		loadPendingEmbeds();
+	}
+
+	function providerName(svc) {
+		return (cfg.embedNames && cfg.embedNames[svc]) || svc;
+	}
+
+	/* Lista dos provedores autorizados um a um, no painel, com opção de remover. */
+	function showIndividual() {
+		var box = prefsEl && prefsEl.querySelector('.lets-ck-individual');
+		if (!box) {
+			return;
+		}
+		box.textContent = '';
+		var list = state && state.p ? state.p : [];
+		box.hidden = !list.length || !U.embed_allowed;
+		if (box.hidden) {
+			return;
+		}
+		box.appendChild(el('p', {}, U.embed_allowed.replace('%s', list.map(providerName).join(', '))));
+		var clear = el('button', { type: 'button', className: 'lets-ck-link-btn' }, U.embed_clear);
+		clear.addEventListener('click', clearProviders);
+		box.appendChild(clear);
+	}
+
+	function clearProviders() {
+		if (!state || !state.p || !state.p.length) {
+			return;
+		}
+		state.p = [];
+		writeState(state);
+		var any = CATS.some(function (c) { return granted(c); });
+		log(hasChoice() && any ? 'update' : 'revoke', 'panel');
+		closePrefs();
+		window.setTimeout(function () { window.location.reload(); }, 300);
 	}
 
 	function showFloating() {
@@ -503,11 +586,11 @@
 		var btn = t.closest('.lets-ck-embed__btn');
 		if (btn) {
 			var box = btn.closest('.lets-ck-embed');
-			if (granted('embedded')) {
+			var svc = box.getAttribute('data-lets-service');
+			if (granted('embedded') || providerAllowed(svc)) {
 				loadEmbed(box);
 			} else {
-				box.classList.add('is-pending');
-				openPrefs(enabled.indexOf('embedded') !== -1 ? 'embedded' : null);
+				allowProvider(svc);
 			}
 		}
 	});
@@ -524,15 +607,16 @@
 	function start() {
 		state = readState();
 		if (state && state.l === 0) {
-			log(state.a || 'custom'); // Registro que não chegou ao servidor.
+			log(state.a || 'custom', state.s || 'panel', state.r || ''); // Registro que não chegou ao servidor.
 		}
-		if (state) {
+		if (hasChoice()) {
 			updateConsentMode();
 			activateScripts();
 			loadPendingEmbeds();
 			updateClarity();
 			showFloating();
 		} else {
+			loadPendingEmbeds(); // Conteúdos autorizados um a um.
 			showBanner();
 		}
 	}
