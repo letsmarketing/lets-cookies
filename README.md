@@ -1,8 +1,8 @@
 # Lets Cookies
 
-Plugin WordPress de banner de cookies e registro de consentimento (LGPD) da Lets Marketing.
+Plugin WordPress da Lets Marketing: ferramenta de apoio à adequação à LGPD no gerenciamento de cookies e tecnologias semelhantes (aviso de cookies e registro de consentimento).
 
-**Status:** protótipo `0.9.0`, para testes em homologação. Ajustes da revisão jurídica (Nikolas Gói, dez/2026) incluídos; aguardando a validação final dele antes de produção.
+**Status:** `0.9.1`. Aprovado juridicamente por Nikolas Gói em 16/12/2026 (falta a revisão dos textos em inglês), condicionado à homologação técnica e à configuração de cada site conforme as ferramentas que ele realmente usa.
 
 ## Princípios
 
@@ -23,6 +23,7 @@ Os requisitos vêm do *Guia Orientativo Cookies e Proteção de Dados Pessoais* 
 - Situação do site (aba Geral): tabela com cada ferramenta encontrada, por onde ela entra (Integrações, Site Kit, plugin do RD Station, outro plugin ou o tema) e se está tudo certo. Avisa quando a ferramenta está instalada duas vezes, quando o código aparece repetido na página, quando a categoria está desligada e quando há outro gerenciador de cookies ativo (CookieYes, Complianz e outros, também com aviso em todo o painel). O botão "Verificar o site agora" abre a página inicial como um visitante e atualiza a lista.
 - Regras da ANPD revisadas na 0.8.0: banner como primeiro elemento da página (teclado e leitor de tela), código da escolha no painel de preferências para o visitante pedir comprovação, busca por esse código na aba Registro, aviso quando entram ferramentas novas depois da versão publicada (com o botão "Pedir consentimento de novo"), aviso quando falta o canal do encarregado e quando o contraste fica abaixo de 4,5:1, e reCAPTCHA listado como necessário sem ser bloqueado.
 - Revisão jurídica na 0.9.0: textos do aviso, do painel e das categorias reescritos (PT e EN), nova categoria Funcionais ou de preferências, validade da escolha (180 dias) separada da guarda das evidências, registro sem IP e sem página, cada registro apontando para a "foto" do aviso apresentado (texto, categorias, cookies, links e idioma; exportável em "Avisos apresentados"), origem da escolha (aviso, painel ou conteúdo), ação "alterou", e autorização de conteúdo incorporado por provedor ("Carregar este conteúdo" libera só aquele provedor, listado no painel com opção de remover). Textos padrão antigos são trocados automaticamente; textos personalizados ficam.
+- Aprovação jurídica na 0.9.1: texto de política gerado pelo plugin passa a indicar o legítimo interesse (art. 7º, IX, e art. 10) para os cookies estritamente necessários e a finalidade do código gerado a partir do IP (limitar envios em excesso, até 10 minutos, fora do registro); linha de finalidade para cookies funcionais; nome padronizado da ferramenta.
 - Aba Integrações com instruções para o time de performance: onde achar cada ID e aviso no próprio campo quando a ferramenta já está instalada por outro caminho.
 - Aba Serviços e cookies: cadastro de outras ferramentas (nome, categoria, empresa, cookies e script) e escolha dos provedores de vídeo/mapa usados no site, sem código no tema.
 - Iframes de YouTube (trocado por youtube-nocookie), Vimeo, Spotify e Google Maps no conteúdo viram um aviso com o botão "Carregar conteúdo".

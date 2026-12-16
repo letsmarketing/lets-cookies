@@ -333,12 +333,16 @@ ok(strpos($pol,'Google (Estados Unidos)')!==false && strpos($pol,'RD Station (Br
 ok(strpos($pol,'id="politica-de-cookies"')!==false && strpos($pol,'lets-ck-policy-table')!==false && strpos($pol,'_ga_ABC123')!==false, 'seção de cookies com âncora e a mesma tabela do banner');
 ok(strpos($pol,'Medir campanhas e exibir anúncios')!==false && strpos($pol,'Medir a audiência')!==false, 'finalidades seguem as categorias ligadas');
 ok(strpos($pol,'Última atualização: 01/12/2026 (versão 3).')!==false, 'data e versão no fim');
+ok(substr_count($pol,'Legítimo interesse (art. 7º, IX, e art. 10)')>=2 && strpos($pol,'com base no legítimo interesse (art. 7º, IX, e art. 10 da LGPD)')!==false, 'cookies estritamente necessários com legítimo interesse (0.9.1)');
+ok(strpos($pol,'Código gerado a partir do endereço IP, guardado por até 10 minutos')!==false && strpos($pol,'limitar envios em excesso: até 10 minutos')!==false, 'finalidade e prazo do código gerado a partir do IP (0.9.1)');
+ok(strpos($pol,'Lembrar suas preferências')===false, 'sem a categoria funcional ligada, sem a finalidade dela');
 ok(substr_count($pol,'<h2')===12, 'doze seções numeradas');
 ok(strpos($pol,'<script')===false && strpos($pol,'nao-e-email')===false, 'nada de script nem dado inválido no texto');
 $GLOBALS['lc_lang']='en';
 $en = Lets_Cookies_Policy::render(array('titulo'=>'h3'));
 ok(strpos($en,'<h3>1. Who we are</h3>')!==false && strpos($en,'Your rights')!==false && strpos($en,'Google (United States)')!==false, 'versão em inglês, com nível de título ajustável');
 ok(strpos($en,'Last updated: December 1, 2026 (version 3).')!==false && strpos($en,'Résumés: up to 6 months')!==false, 'data e prazos em inglês');
+ok(strpos($en,'Legitimate interest (art. 7, IX, and art. 10)')!==false && strpos($en,'Code generated from the IP address')!==false, 'textos novos também em inglês');
 ok(strpos($en,'Formulário')===false && strpos($en,'Seus direitos')===false, 'nenhum trecho em português na versão em inglês');
 $GLOBALS['lc_lang']='pt';
 
