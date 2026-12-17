@@ -14,6 +14,95 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Leitura simples de HTML. Percorre a página de tag em tag, em vez de usar uma
+ * única regex: numa página muito grande, a regex estourava o limite do PHP e a
+ * página saía em branco (até a 0.9.1).
+ */
+class Lets_Cookies_Html {
+
+	/** Onde um endereço pode estar, inclusive com carregamento tardio. */
+	const SRC = array( 'src', 'data-src', 'data-lazy-src', 'data-rocket-src', 'data-litespeed-src' );
+
+	/**
+	 * Troca cada elemento (da abertura ao fechamento) pelo retorno da função.
+	 *
+	 * @param string        $html    HTML.
+	 * @param string        $tag     Nome da tag.
+	 * @param callable      $replace Recebe [ elemento, atributos, conteúdo ].
+	 * @param callable|null $outside Recebe o HTML que fica fora dos elementos (opcional).
+	 * @return string
+	 */
+	public static function replace( $html, $tag, $replace, $outside = null ) {
+		$out = '';
+		$pos = 0;
+		while ( preg_match( '#<' . $tag . '(?=[\s/>])([^>]*+)>#i', $html, $open, PREG_OFFSET_CAPTURE, $pos ) ) {
+			$start = $open[0][1];
+			$inner = $start + strlen( $open[0][0] );
+			if ( ! preg_match( '#</' . $tag . '(?=[\s/>])[^>]*+>#i', $html, $close, PREG_OFFSET_CAPTURE, $inner ) ) {
+				break; // Sem fechamento daqui em diante: o resto fica como está.
+			}
+			$end     = $close[0][1] + strlen( $close[0][0] );
+			$before  = substr( $html, $pos, $start - $pos );
+			$out    .= $outside ? call_user_func( $outside, $before ) : $before;
+			$out    .= call_user_func( $replace, array( substr( $html, $start, $end - $start ), $open[1][0], substr( $html, $inner, $close[0][1] - $inner ) ) );
+			$pos     = $end;
+		}
+		$rest = substr( $html, $pos );
+		return $out . ( $outside ? call_user_func( $outside, $rest ) : $rest );
+	}
+
+	/**
+	 * Atributos de uma tag, com ou sem aspas. Atributo sem valor vira true.
+	 *
+	 * @param string $text Trecho entre o nome da tag e o ">".
+	 * @return array nome em minúsculas => valor.
+	 */
+	public static function attrs( $text ) {
+		$out = array();
+		preg_match_all( '#([^\s"\'<>/=]++)(?:\s*+=\s*+(?:"([^"]*+)"|\'([^\']*+)\'|([^\s"\'>][^\s>]*+)))?#', $text, $all, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL );
+		foreach ( (array) $all as $m ) {
+			$name = strtolower( $m[1] );
+			if ( isset( $out[ $name ] ) ) {
+				continue; // Repetido: o navegador fica com o primeiro.
+			}
+			$value        = isset( $m[2] ) ? $m[2] : ( isset( $m[3] ) ? $m[3] : ( isset( $m[4] ) ? $m[4] : null ) );
+			$out[ $name ] = null === $value ? true : html_entity_decode( $value, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		}
+		return $out;
+	}
+
+	/**
+	 * Monta os atributos de volta, com um espaço antes de cada um.
+	 *
+	 * @param array $attrs nome => valor.
+	 * @return string
+	 */
+	public static function build( $attrs ) {
+		$out = '';
+		foreach ( $attrs as $name => $value ) {
+			$out .= ' ' . $name . ( true === $value ? '' : '="' . htmlspecialchars( $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' ) . '"' );
+		}
+		return $out;
+	}
+
+	/**
+	 * Endereços possíveis da tag, na ordem em que valem.
+	 *
+	 * @param array $attrs Atributos.
+	 * @return string[]
+	 */
+	public static function sources( $attrs ) {
+		$out = array();
+		foreach ( self::SRC as $name ) {
+			if ( isset( $attrs[ $name ] ) && is_string( $attrs[ $name ] ) && '' !== trim( $attrs[ $name ] ) ) {
+				$out[] = trim( $attrs[ $name ] );
+			}
+		}
+		return $out;
+	}
+}
+
 class Lets_Cookies_Blocker {
 
 	public static function init() {
@@ -59,6 +148,11 @@ class Lets_Cookies_Blocker {
 	 * @return array|null [serviço, nome]
 	 */
 	public static function provider_for( $url ) {
+		$url    = trim( (string) $url );
+		$scheme = strtolower( (string) wp_parse_url( $url, PHP_URL_SCHEME ) );
+		if ( ! in_array( $scheme, array( '', 'http', 'https' ), true ) ) {
+			return null; // javascript:, data: etc. nunca são um provedor.
+		}
 		$host = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
 		if ( '' === $host ) {
 			return null;
@@ -85,29 +179,33 @@ class Lets_Cookies_Blocker {
 		if ( is_admin() || is_feed() || ! is_string( $html ) || false === stripos( $html, '<iframe' ) ) {
 			return $html;
 		}
-		return preg_replace_callback( '#<iframe\b[^>]*>.*?</iframe>#is', array( __CLASS__, 'replace_iframe' ), $html );
+		return Lets_Cookies_Html::replace( $html, 'iframe', array( __CLASS__, 'replace_iframe' ) );
 	}
 
 	/**
-	 * @param array $m Casamento do regex.
+	 * @param array $m [ elemento, atributos, conteúdo ].
 	 * @return string
 	 */
 	public static function replace_iframe( $m ) {
 		$tag = $m[0];
-		if ( false !== strpos( $tag, 'data-lets-src' ) ) {
+		$attrs = Lets_Cookies_Html::attrs( $m[1] );
+		if ( isset( $attrs['data-lets-src'] ) ) {
 			return $tag; // Já tratado.
 		}
-		if ( ! preg_match( '#\ssrc=(["\'])(.*?)\1#i', $tag, $s ) ) {
-			return $tag;
+		$provider = null;
+		$src      = '';
+		foreach ( Lets_Cookies_Html::sources( $attrs ) as $src ) {
+			$provider = self::provider_for( $src );
+			if ( null !== $provider ) {
+				break;
+			}
 		}
-		$src      = html_entity_decode( $s[2], ENT_QUOTES );
-		$provider = self::provider_for( $src );
 		if ( null === $provider ) {
 			return $tag;
 		}
-		$width  = preg_match( '#\swidth=(["\']?)([\d.]+%?)#i', $tag, $a ) ? $a[2] : '16';
-		$height = preg_match( '#\sheight=(["\']?)([\d.]+)#i', $tag, $b ) ? $b[2] : '9';
-		$title  = preg_match( '#\stitle=(["\'])(.*?)\1#i', $tag, $t ) ? html_entity_decode( $t[2], ENT_QUOTES ) : '';
+		$width  = isset( $attrs['width'] ) && preg_match( '#^[\d.]+%?#', (string) $attrs['width'], $a ) ? $a[0] : '16';
+		$height = isset( $attrs['height'] ) && preg_match( '#^[\d.]+#', (string) $attrs['height'], $b ) ? $b[0] : '9';
+		$title  = isset( $attrs['title'] ) && is_string( $attrs['title'] ) ? $attrs['title'] : '';
 		return self::placeholder( $provider[0], $provider[1], $src, $width, $height, $title );
 	}
 
@@ -138,7 +236,7 @@ class Lets_Cookies_Blocker {
 
 		$iframe = sprintf(
 			'<iframe data-lets-src="%s" title="%s" loading="lazy" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>',
-			esc_attr( $src ),
+			esc_url( $src, array( 'http', 'https' ) ),
 			esc_attr( $title )
 		);
 
@@ -314,7 +412,7 @@ class Lets_Cookies_Page_Blocker {
 
 	/**
 	 * Regras: trecho procurado no endereço ou no código => [serviço, categoria].
-	 * A primeira regra que bate decide.
+	 * A primeira regra que bate decide; "necessary" só vale se nenhuma outra bater.
 	 *
 	 * @return array<int,array{0:string,1:string,2:string,3:string}> [onde (src|code|any), trecho, serviço, categoria]
 	 */
@@ -338,6 +436,7 @@ class Lets_Cookies_Page_Blocker {
 			array( 'any', 'connect.facebook.net', 'meta', 'marketing' ),
 			array( 'code', 'fbq(', 'meta', 'marketing' ),
 			array( 'any', 'snap.licdn.com', 'linkedin', 'marketing' ),
+			array( 'any', 'px.ads.linkedin.com', 'linkedin', 'marketing' ),
 			array( 'code', '_linkedin_partner_id', 'linkedin', 'marketing' ),
 			array( 'any', 'analytics.tiktok.com', 'tiktok', 'marketing' ),
 			array( 'any', 'bat.bing.com', 'bing', 'marketing' ),
@@ -360,12 +459,16 @@ class Lets_Cookies_Page_Blocker {
 	 * @return array|null [serviço, categoria]
 	 */
 	public static function classify( $src, $code ) {
+		$necessary = null;
 		foreach ( self::rules() as $rule ) {
 			list( $where, $needle, $service, $category ) = $rule;
 			$hit = ( 'src' !== $where && '' !== $code && false !== stripos( $code, $needle ) )
 				|| ( 'code' !== $where && '' !== $src && false !== stripos( $src, $needle ) );
-			if ( $hit ) {
+			if ( $hit && 'necessary' !== $category ) {
 				return array( $service, $category );
+			}
+			if ( $hit && null === $necessary ) {
+				$necessary = array( $service, $category );
 			}
 		}
 		// Configuração do gtag colada no tema ou impressa por outro plugin (Site Kit).
@@ -374,7 +477,7 @@ class Lets_Cookies_Page_Blocker {
 			$ads_only = ! array_intersect( $prefixes, array( 'G', 'GT' ) );
 			return $ads_only ? array( 'google_ads', 'marketing' ) : array( 'ga4', 'analytics' );
 		}
-		return null;
+		return $necessary;
 	}
 
 	/**
@@ -387,20 +490,30 @@ class Lets_Cookies_Page_Blocker {
 		self::$found  = array();
 		self::$counts = array();
 
-		$html = preg_replace_callback( '#<script\b([^>]*)>(.*?)</script\s*>#is', array( __CLASS__, 'script_tag' ), $html );
+		$html = Lets_Cookies_Html::replace( $html, 'script', array( __CLASS__, 'script_tag' ) );
 
 		// Pixels em <noscript> (imagem do Meta, iframe do Tag Manager) carregariam sem perguntar.
-		$html = preg_replace_callback(
-			'#<noscript\b[^>]*>(.*?)</noscript\s*>#is',
+		$html = Lets_Cookies_Html::replace(
+			$html,
+			'noscript',
 			function ( $m ) {
 				foreach ( Lets_Cookies_Page_Blocker::rules() as $rule ) {
-					if ( 'necessary' !== $rule[3] && 'code' !== $rule[0] && false !== stripos( $m[1], $rule[1] ) ) {
+					if ( 'necessary' !== $rule[3] && 'code' !== $rule[0] && false !== stripos( $m[2], $rule[1] ) ) {
 						return '';
 					}
 				}
-				return false !== stripos( $m[1], 'facebook.com/tr' ) || false !== stripos( $m[1], 'googletagmanager.com/ns.html' ) ? '' : $m[0];
+				return false !== stripos( $m[2], 'googletagmanager.com/ns.html' ) || Lets_Cookies_Page_Blocker::pixel_for( $m[2] ) ? '' : $m[0];
+			}
+		);
+
+		// Pixels em imagem soltos na página (fora dos scripts, para não mexer em código).
+		$html = Lets_Cookies_Html::replace(
+			$html,
+			'script',
+			function ( $m ) {
+				return $m[0];
 			},
-			$html
+			array( __CLASS__, 'pixel_images' )
 		);
 
 		// Iframes do tema, fora do conteúdo (mapa no rodapé, vídeo no cabeçalho).
@@ -412,32 +525,96 @@ class Lets_Cookies_Page_Blocker {
 		return $html;
 	}
 
+	/** Imagens que só servem para rastrear: trecho do endereço => [serviço, categoria]. */
+	const PIXELS = array(
+		'facebook.com/tr?'             => array( 'meta', 'marketing' ),
+		'facebook.com/tr/'             => array( 'meta', 'marketing' ),
+		'px.ads.linkedin.com'          => array( 'linkedin', 'marketing' ),
+		'googleadservices.com'         => array( 'google_ads', 'marketing' ),
+		'doubleclick.net'              => array( 'google_ads', 'marketing' ),
+		'bat.bing.com'                 => array( 'bing', 'marketing' ),
+		'analytics.tiktok.com'         => array( 'tiktok', 'marketing' ),
+		'google-analytics.com/collect' => array( 'ga4', 'analytics' ),
+	);
+
+	/** Tipos que os plugins de cache põem nos scripts para carregá-los mais tarde (WP Rocket, LiteSpeed, Perfmatters). */
+	const DELAYED = array( 'rocketlazyloadscript', 'litespeed/javascript', 'pmdelayedscript' );
+
+	/**
+	 * Serviço de um pixel em imagem.
+	 *
+	 * @param string $text Endereço ou HTML.
+	 * @return array|null [serviço, categoria]
+	 */
+	public static function pixel_for( $text ) {
+		foreach ( self::PIXELS as $needle => $info ) {
+			if ( false !== stripos( $text, $needle ) ) {
+				return $info;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Segura as imagens de rastreamento até o consentimento.
+	 *
+	 * @param string $html Trecho da página fora dos scripts.
+	 * @return string
+	 */
+	public static function pixel_images( $html ) {
+		if ( null === self::pixel_for( $html ) ) {
+			return $html;
+		}
+		$out = preg_replace_callback(
+			'#<img(?=[\s/])([^>]*+)>#i',
+			function ( $m ) {
+				$attrs = Lets_Cookies_Html::attrs( $m[1] );
+				if ( isset( $attrs['data-lets-category'] ) || isset( $attrs['data-lets-ignore'] ) ) {
+					return $m[0];
+				}
+				foreach ( Lets_Cookies_Html::sources( $attrs ) as $src ) {
+					$hit = self::pixel_for( $src );
+					if ( $hit ) {
+						self::$found[ $hit[0] ] = $hit[1];
+						$attrs = array_diff_key( $attrs, array_flip( Lets_Cookies_Html::SRC ), array( 'srcset' => 1 ) );
+						return '<img' . Lets_Cookies_Html::build( array( 'data-lets-category' => $hit[1], 'data-lets-service' => $hit[0], 'data-lets-src' => $src ) + $attrs ) . '>';
+					}
+				}
+				return $m[0];
+			},
+			$html
+		);
+		return null === $out ? $html : $out;
+	}
+
 	/**
 	 * Converte uma tag <script> de rastreamento em text/plain.
 	 *
-	 * @param array $m Correspondência da regex.
+	 * @param array $m [ elemento, atributos, conteúdo ].
 	 * @return string
 	 */
-	private static function script_tag( $m ) {
-		$attrs = $m[1];
+	public static function script_tag( $m ) {
+		$attrs = Lets_Cookies_Html::attrs( $m[1] );
 		$code  = $m[2];
 
-		if ( preg_match( '#\sdata-lets-(category|ignore)\b#i', ' ' . $attrs ) || preg_match( '#\sid=["\']?lets-cookies#i', ' ' . $attrs ) ) {
+		if ( isset( $attrs['data-lets-category'] ) || isset( $attrs['data-lets-ignore'] ) || ( isset( $attrs['id'] ) && 0 === stripos( (string) $attrs['id'], 'lets-cookies' ) ) ) {
 			return $m[0];
 		}
-		$type = '';
-		if ( preg_match( '#\stype\s*=\s*["\']?([^"\'\s>]+)#i', ' ' . $attrs, $t ) ) {
-			$type = strtolower( $t[1] );
-		}
-		if ( '' !== $type && ! in_array( $type, array( 'text/javascript', 'application/javascript', 'module' ), true ) ) {
+		$type    = isset( $attrs['type'] ) && is_string( $attrs['type'] ) ? strtolower( trim( $attrs['type'] ) ) : '';
+		$delayed = in_array( $type, self::DELAYED, true );
+		if ( '' !== $type && ! $delayed && ! in_array( strtok( $type, '; ' ), array( 'text/javascript', 'application/javascript', 'module' ), true ) ) {
 			return $m[0];
 		}
-		$src = '';
-		if ( preg_match( '#\ssrc\s*=\s*(["\'])(.*?)\1#is', ' ' . $attrs, $s ) || preg_match( '#\ssrc\s*=\s*([^\s>]+)#i', ' ' . $attrs, $s2 ) ) {
-			$src = isset( $s[2] ) ? $s[2] : $s2[1];
-		}
+		$sources = $delayed ? Lets_Cookies_Html::sources( $attrs ) : ( isset( $attrs['src'] ) ? array( trim( (string) $attrs['src'] ) ) : array() );
+		$src     = $sources ? $sources[0] : '';
 
-		$hit = self::classify( html_entity_decode( $src ), $code );
+		// Código inteiro dentro do endereço (data:), como alguns plugins de cache fazem.
+		if ( preg_match( '#^data:[^,]*?(;base64)?,#i', $src, $d ) ) {
+			$body = substr( $src, strlen( $d[0] ) );
+			$hit  = self::classify( '', ! empty( $d[1] ) ? (string) base64_decode( $body ) : rawurldecode( $body ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
+		} else {
+			$hit = self::classify( $src, $code );
+		}
 		if ( null === $hit ) {
 			return $m[0];
 		}
@@ -452,17 +629,22 @@ class Lets_Cookies_Page_Blocker {
 		}
 
 		// Categoria desligada no site: o serviço nunca é autorizado, mas continua bloqueado.
-		$new = preg_replace( '#\stype\s*=\s*(["\'])[^"\']*\1|\stype\s*=\s*[^\s>]+#i', '', ' ' . $attrs );
-		$new = preg_replace( '#\ssrc\s*=\s*(["\'])#i', ' data-lets-src=$1', $new, 1 );
-		if ( false === strpos( $new, 'data-lets-src' ) ) {
-			$new = preg_replace( '#\ssrc\s*=#i', ' data-lets-src=', $new, 1 );
+		$new = array(
+			'type'               => 'text/plain',
+			'data-lets-category' => $category,
+			'data-lets-service'  => $service,
+		);
+		if ( 'module' === $type || ( isset( $attrs['data-rocket-type'] ) && 'module' === $attrs['data-rocket-type'] ) ) {
+			$new['data-lets-type'] = 'module';
 		}
-		$extra = ' type="text/plain" data-lets-category="' . esc_attr( $category ) . '" data-lets-service="' . esc_attr( $service ) . '"';
-		if ( 'module' === $type ) {
-			$extra .= ' data-lets-type="module"';
+		if ( '' !== $src ) {
+			$new['data-lets-src'] = $src;
 		}
-		$new = trim( $new );
-		return '<script' . $extra . ( '' !== $new ? ' ' . $new : '' ) . '>' . $code . '</script>';
+		unset( $attrs['type'], $attrs['src'] );
+		if ( $delayed ) {
+			$attrs = array_diff_key( $attrs, array_flip( Lets_Cookies_Html::SRC ), array( 'data-rocket-type' => 1 ) );
+		}
+		return '<script' . Lets_Cookies_Html::build( $new + $attrs ) . '>' . $code . '</script>';
 	}
 
 	/**

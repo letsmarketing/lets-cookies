@@ -17,6 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Lets_Cookies_Consent_Log {
 
 	const CRON_HOOK  = 'lets_cookies_cleanup';
+	const RATE_HOOK  = 'lets_cookies_rate_cleanup';
 	const RATE_VISITOR = 10;   // Registros por visitante (ID + rede)...
 	const RATE_NETWORK = 300;  // ...e por rede (/24), que pode ser uma empresa inteira ou um proxy...
 	const RATE_WINDOW  = 600;  // ...a cada 10 minutos.
@@ -32,6 +33,7 @@ class Lets_Cookies_Consent_Log {
 	public static function init() {
 		add_action( 'rest_api_init', array( __CLASS__, 'register_routes' ) );
 		add_action( self::CRON_HOOK, array( __CLASS__, 'cleanup' ) );
+		add_action( self::RATE_HOOK, array( __CLASS__, 'purge_rate_codes' ) );
 		add_action( 'admin_post_lets_cookies_export', array( __CLASS__, 'export_csv' ) );
 		add_action( 'admin_post_lets_cookies_export_notices', array( 'Lets_Cookies_Notices', 'export_csv' ) );
 	}
@@ -46,6 +48,7 @@ class Lets_Cookies_Consent_Log {
 
 	public static function deactivate() {
 		wp_clear_scheduled_hook( self::CRON_HOOK );
+		wp_clear_scheduled_hook( self::RATE_HOOK );
 	}
 
 	/** Recria a tabela quando a estrutura muda numa atualização. */
@@ -82,6 +85,7 @@ class Lets_Cookies_Consent_Log {
 			embedded tinyint(1) NOT NULL DEFAULT 0,
 			marketing tinyint(1) NOT NULL DEFAULT 0,
 			row_hash char(64) NOT NULL DEFAULT '',
+			hash_key char(8) NOT NULL DEFAULT '',
 			PRIMARY KEY  (id),
 			KEY consent_id (consent_id),
 			KEY created_at (created_at)
@@ -141,7 +145,10 @@ class Lets_Cookies_Consent_Log {
 			return new WP_Error( 'lets_cookies_rate_limited', 'Muitas requisições.', array( 'status' => 429 ) );
 		}
 
-		self::insert( $data );
+		if ( ! self::insert( $data ) ) {
+			// O navegador guarda a escolha como pendente e reenvia na próxima página.
+			return new WP_Error( 'lets_cookies_not_saved', 'Registro não gravado.', array( 'status' => 503 ) );
+		}
 		return new WP_REST_Response( array( 'ok' => true ), 201 );
 	}
 
@@ -244,34 +251,95 @@ class Lets_Cookies_Consent_Log {
 	 * Dois limites: um por visitante, para barrar repetição, e um mais alto
 	 * por rede, para barrar quem gera IDs aleatórios. Assim muitos visitantes
 	 * reais atrás do mesmo IP (empresa, proxy) não perdem o registro.
+	 *
+	 * A janela é fixa: a contagem recomeça a cada 10 minutos e nenhum código
+	 * vale além do fim da janela em que nasceu.
+	 *
+	 * @param string   $ip_hash    Código da rede.
+	 * @param string   $consent_id Código do visitante.
+	 * @param int|null $now        Agora (para testes).
+	 * @return bool
 	 */
-	public static function within_rate_limit( $ip_hash, $consent_id ) {
-		$visitor_key = 'lets_ck_rv_' . substr( hash( 'sha256', $ip_hash . $consent_id ), 0, 32 );
-		$network_key = 'lets_ck_rn_' . substr( $ip_hash, 0, 32 );
+	public static function within_rate_limit( $ip_hash, $consent_id, $now = null ) {
+		$now         = null === $now ? time() : $now;
+		$window      = (int) floor( $now / self::RATE_WINDOW );
+		$left        = ( $window + 1 ) * self::RATE_WINDOW - $now;
+		$visitor_key = 'lets_ck_rv_' . $window . '_' . substr( hash( 'sha256', $ip_hash . $consent_id ), 0, 32 );
+		$network_key = 'lets_ck_rn_' . $window . '_' . substr( $ip_hash, 0, 32 );
 		$visitor     = (int) get_transient( $visitor_key );
 		$network     = (int) get_transient( $network_key );
 		if ( $visitor >= self::RATE_VISITOR || $network >= self::RATE_NETWORK ) {
 			return false;
 		}
-		set_transient( $visitor_key, $visitor + 1, self::RATE_WINDOW );
-		set_transient( $network_key, $network + 1, self::RATE_WINDOW );
+		set_transient( $visitor_key, $visitor + 1, $left );
+		set_transient( $network_key, $network + 1, $left );
+		// O WordPress só apaga os vencidos uma vez por dia: agenda a limpeza para o fim da janela.
+		if ( ! wp_next_scheduled( self::RATE_HOOK ) ) {
+			wp_schedule_single_event( $now + $left + 1, self::RATE_HOOK );
+		}
 		return true;
 	}
 
+	/** Apaga do banco os códigos vencidos (função do próprio WordPress para dados temporários). */
+	public static function purge_rate_codes() {
+		delete_expired_transients();
+	}
+
 	/**
-	 * Grava o registro, encadeado ao anterior por hash (ajuda a mostrar que
-	 * registros não foram alterados depois).
+	 * Chave do HMAC dos registros. Fica fora do banco: quem só tem acesso ao
+	 * banco não consegue refazer a sequência. Para sobreviver a uma troca das
+	 * chaves do WordPress, defina LETS_COOKIES_LOG_KEY no wp-config.php.
+	 *
+	 * @return string
+	 */
+	private static function log_key() {
+		return defined( 'LETS_COOKIES_LOG_KEY' ) && '' !== (string) LETS_COOKIES_LOG_KEY ? (string) LETS_COOKIES_LOG_KEY : wp_salt( 'auth' );
+	}
+
+	/** Identificador da chave em uso (não revela a chave). */
+	private static function log_key_id() {
+		return substr( hash_hmac( 'sha256', 'lets-cookies-log', self::log_key() ), 0, 8 );
+	}
+
+	/**
+	 * Hash de um registro, encadeado ao anterior.
+	 *
+	 * @param string $prev Hash do registro anterior.
+	 * @param array  $row  Registro.
+	 * @return string
+	 */
+	private static function row_hash( $prev, $row ) {
+		$fields = array();
+		foreach ( array( 'consent_id', 'created_at', 'policy_version', 'notice_id', 'action', 'source', 'provider', 'functional', 'analytics', 'embedded', 'marketing' ) as $key ) {
+			$fields[] = (string) $row[ $key ];
+		}
+		return hash_hmac( 'sha256', $prev . '|' . implode( '|', $fields ), self::log_key() );
+	}
+
+	/**
+	 * Grava o registro, encadeado ao anterior por HMAC (ajuda a mostrar que
+	 * registros não foram alterados depois). Uma trava no banco faz um registro
+	 * esperar o outro, para a sequência não se dividir.
+	 *
+	 * @param array $data Dados validados.
+	 * @return bool
 	 */
 	private static function insert( $data ) {
 		global $wpdb;
-		$table      = self::table();
-		$created_at = gmdate( 'Y-m-d H:i:s' );
+		$table = self::table();
+		$lock  = 'lets_ck_' . md5( DB_NAME . $table );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$got = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 3)', $lock ) );
+		if ( '0' === (string) $got ) {
+			return false; // Fila cheia. Nulo é banco sem suporte à trava: grava mesmo assim.
+		}
+
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		$prev = (string) $wpdb->get_var( $wpdb->prepare( 'SELECT row_hash FROM %i ORDER BY id DESC LIMIT 1', $table ) );
 
 		$row = array(
 			'consent_id'     => $data['consent_id'],
-			'created_at'     => $created_at,
+			'created_at'     => gmdate( 'Y-m-d H:i:s' ),
 			'policy_version' => $data['version'],
 			'notice_id'      => $data['notice'],
 			'action'         => $data['action'],
@@ -283,10 +351,48 @@ class Lets_Cookies_Consent_Log {
 			'marketing'      => (int) $data['choices']['marketing'],
 		);
 
-		$row['row_hash'] = hash( 'sha256', $prev . '|' . implode( '|', $row ) );
+		$row['row_hash'] = self::row_hash( $prev, $row );
+		$row['hash_key'] = self::log_key_id();
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$wpdb->insert( $table, $row, array( '%s', '%s', '%d', '%s', '%s', '%s', '%s', '%d', '%d', '%d', '%d', '%s' ) );
+		$ok = $wpdb->insert( $table, $row, array( '%s', '%s', '%d', '%s', '%s', '%s', '%s', '%d', '%d', '%d', '%d', '%s', '%s' ) );
+		if ( $got ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock ) );
+		}
+		return (bool) $ok;
+	}
+
+	/**
+	 * Confere a sequência dos registros. Os anteriores à 0.9.2 (sem chave) e os
+	 * gravados com outra chave não podem ser conferidos; o mais antigo guardado
+	 * também não, porque o anterior a ele já pode ter sido apagado pelo prazo.
+	 *
+	 * @return array{ok:int,broken:int[],skipped:int}
+	 */
+	public static function verify_chain() {
+		global $wpdb;
+		$table  = self::table();
+		$key_id = self::log_key_id();
+		$out    = array( 'ok' => 0, 'broken' => array(), 'skipped' => 0 );
+		$last   = 0;
+		$prev   = null;
+		do {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$rows = (array) $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE id > %d ORDER BY id ASC LIMIT 1000', $table, $last ), ARRAY_A );
+			foreach ( $rows as $row ) {
+				if ( null === $prev || $row['hash_key'] !== $key_id ) {
+					++$out['skipped'];
+				} elseif ( hash_equals( self::row_hash( $prev, $row ), $row['row_hash'] ) ) {
+					++$out['ok'];
+				} else {
+					$out['broken'][] = (int) $row['id'];
+				}
+				$prev = $row['row_hash'];
+				$last = (int) $row['id'];
+			}
+		} while ( count( $rows ) === 1000 );
+		return $out;
 	}
 
 	/**
@@ -374,6 +480,7 @@ class Lets_Cookies_Consent_Log {
 		'embedded'       => 'conteudo_incorporado',
 		'marketing'      => 'marketing',
 		'row_hash'       => 'row_hash',
+		'hash_key'       => 'chave_hash',
 	);
 
 	/** Exporta todos os registros em CSV (só administradores). */

@@ -702,6 +702,22 @@ class Lets_Cookies_Admin {
 			<?php wp_nonce_field( 'lets_cookies_export_notices' ); ?>
 			<?php submit_button( sprintf( 'Exportar avisos apresentados (%d)', count( Lets_Cookies_Notices::all() ) ), 'secondary', 'submit', false ); ?>
 		</form>
+		<a class="button" href="<?php echo esc_url( wp_nonce_url( add_query_arg( 'lc_verify', '1', self::page_url( 'registro' ) ), 'lets_cookies_verify' ) ); ?>">Conferir integridade</a>
+		<?php
+		if ( isset( $_GET['lc_verify'] ) && check_admin_referer( 'lets_cookies_verify' ) ) :
+			$v = Lets_Cookies_Consent_Log::verify_chain();
+			?>
+			<p class="lc-alert <?php echo $v['broken'] ? 'lc-alert-error' : 'lc-alert-ok'; ?>">
+				<?php
+				echo esc_html(
+					$v['broken']
+						? sprintf( '%d registro(s) não batem com a sequência: foram alterados, ou o anterior a eles foi apagado. IDs: %s.', count( $v['broken'] ), implode( ', ', array_slice( $v['broken'], 0, 20 ) ) )
+						: sprintf( '%d registro(s) conferidos, sem sinal de alteração.', $v['ok'] )
+				);
+				echo esc_html( sprintf( ' Não conferíveis: %d (o mais antigo, os anteriores à versão 0.9.2 e os gravados com outra chave).', $v['skipped'] ) );
+				?>
+			</p>
+		<?php endif; ?>
 		<p class="description">"Avisos apresentados" guarda o texto, as categorias, as ferramentas, os cookies, os links e o idioma de cada versão do aviso. A coluna "Aviso" de cada registro aponta para uma delas.</p>
 		<?php
 		$search = isset( $_GET['lc_id'] ) ? strtolower( sanitize_text_field( wp_unslash( $_GET['lc_id'] ) ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended

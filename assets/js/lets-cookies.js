@@ -105,6 +105,13 @@
 			}
 			old.parentNode.insertBefore(s, old.nextSibling);
 		});
+		/* Pixels em imagem. */
+		Array.prototype.forEach.call(document.querySelectorAll('img[data-lets-category][data-lets-src]'), function (img) {
+			if (granted(img.getAttribute('data-lets-category'))) {
+				img.src = img.getAttribute('data-lets-src');
+				img.removeAttribute('data-lets-src');
+			}
+		});
 	}
 
 	function updateConsentMode() {
@@ -143,8 +150,12 @@
 		if (!frame) {
 			return;
 		}
+		var src = frame.getAttribute('data-lets-src') || '';
+		if (!/^(https?:)?\/\//i.test(src)) {
+			return; // Só endereços da web: nada de javascript: ou data:.
+		}
 		frame = frame.cloneNode(true);
-		frame.src = frame.getAttribute('data-lets-src');
+		frame.src = src;
 		frame.removeAttribute('data-lets-src');
 		box.innerHTML = '';
 		box.appendChild(frame);
@@ -163,28 +174,53 @@
 		});
 	}
 
-	/* Apaga cookies próprios de categorias revogadas (os de terceiros não são acessíveis). */
-	function clearRevokedCookies(prev) {
-		var known = {
-			functional: [],
-			analytics: [/^_ga($|_)/, /^_clck$/, /^_clsk$/],
-			marketing: [/^_fbp$/, /^__trf\.src$/, /^rdtrk$/],
-			embedded: []
-		};
-		var names = document.cookie.split('; ').map(function (c) { return c.split('=')[0]; });
-		var host = window.location.hostname;
-		var domains = ['', host, '.' + host, '.' + host.split('.').slice(-3).join('.'), '.' + host.split('.').slice(-2).join('.')];
-		CATS.forEach(function (cat) {
-			if (!(prev && prev.c && prev.c[cat]) || granted(cat)) {
+	/* Cookies próprios que as ferramentas conhecidas gravam neste domínio. */
+	var KNOWN = {
+		analytics: [/^_ga($|_)/, /^_gid$/, /^_gat/, /^_clck$/, /^_clsk$/, /^_hj/],
+		marketing: [/^_gcl_/, /^_fb[pc]$/, /^__trf\.src$/, /^rdtrk$/, /^_ttp$/, /^_tt_enable_cookie$/, /^ttcsid/, /^_uet[a-z]+$/, /^li_fat_id$/]
+	};
+
+	/* Nomes listados no painel para a categoria; <ID> e * valem por qualquer trecho. */
+	function listedCookies(cat) {
+		var out = [];
+		cfg.categories.forEach(function (c) {
+			if (c.key !== cat) {
 				return;
 			}
-			names.forEach(function (n) {
-				if (known[cat].some(function (re) { return re.test(n); })) {
-					domains.forEach(function (d) {
-						document.cookie = n + '=; Max-Age=0; Path=/' + (d ? '; Domain=' + d : '');
-					});
+			(c.cookies || []).forEach(function (ck) {
+				var parts = String(ck.name || '').trim().split(/<[^>]*>|\*/);
+				if (parts.join('').length < 3) {
+					return; // Nome curto ou genérico demais para apagar com segurança.
 				}
+				out.push(new RegExp('^' + parts.map(function (p) { return p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('.*') + '$'));
 			});
+		});
+		return out;
+	}
+
+	/*
+	 * Apaga os cookies próprios das categorias não autorizadas (os de terceiros
+	 * não são acessíveis). Não toca no que também é necessário ou autorizado.
+	 */
+	function clearDeniedCookies() {
+		var hit = function (list, name) { return list.some(function (re) { return re.test(name); }); };
+		var keep = listedCookies('necessary');
+		var drop = [];
+		CATS.forEach(function (cat) {
+			if (granted(cat)) {
+				keep = keep.concat(listedCookies(cat));
+			} else {
+				drop = drop.concat(KNOWN[cat] || [], listedCookies(cat));
+			}
+		});
+		var labels = window.location.hostname.split('.');
+		var domains = [''];
+		labels.forEach(function (x, i) { domains.push('; Domain=' + labels.slice(i).join('.')); });
+		document.cookie.split('; ').forEach(function (c) {
+			var name = c.split('=')[0];
+			if (name && name !== cfg.cookieName && hit(drop, name) && !hit(keep, name)) {
+				domains.forEach(function (d) { document.cookie = name + '=; Max-Age=0; Path=/' + d; });
+			}
 		});
 	}
 
@@ -250,6 +286,7 @@
 			c: choices,
 			p: providers,
 			g: 1,
+			k: 1, // Conferir os cookies de novo na próxima página.
 			t: Date.now()
 		};
 		writeState(state);
@@ -269,7 +306,7 @@
 		activateScripts();
 		updateClarity();
 		loadPendingEmbeds();
-		clearRevokedCookies(prev);
+		clearDeniedCookies();
 		document.dispatchEvent(new CustomEvent('lets_cookies_consent', { detail: { choices: choices, action: action } }));
 		// Scripts já executados não podem ser desligados: recarregar garante que parem.
 		if (revoked) {
@@ -606,6 +643,12 @@
 
 	function start() {
 		state = readState();
+		// A ferramenta que ainda rodava na página anterior pode ter regravado o cookie: limpa mais uma vez.
+		if (state && state.k) {
+			clearDeniedCookies();
+			delete state.k;
+			writeState(state);
+		}
 		if (state && state.l === 0) {
 			log(state.a || 'custom', state.s || 'panel', state.r || ''); // Registro que não chegou ao servidor.
 		}

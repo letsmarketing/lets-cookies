@@ -15,6 +15,7 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 }
 
 wp_clear_scheduled_hook( 'lets_cookies_cleanup' );
+wp_clear_scheduled_hook( 'lets_cookies_rate_cleanup' );
 
 // Lista do que o site carrega: não é prova de nada, sai sempre.
 delete_option( 'lets_cookies_detected' );

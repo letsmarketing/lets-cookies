@@ -5,6 +5,7 @@ $GLOBALS['opts'] = array(); $GLOBALS['transients'] = array();
 function get_option($k,$d=false){return $GLOBALS['opts'][$k] ?? $d;}
 function update_option($k,$v){$GLOBALS['opts'][$k]=$v;return true;}
 function apply_filters($h,$v){return $v;}
+function wp_next_scheduled($h){return true;} function wp_schedule_single_event(){} function wp_schedule_event(){} if(!defined('MINUTE_IN_SECONDS')) define('MINUTE_IN_SECONDS',60);
 $GLOBALS['lc_hooks']=array(); function add_filter($h=''){ $GLOBALS['lc_hooks'][]=$h; } function add_action(){} function add_shortcode(){}
 function is_admin(){return false;} function is_feed(){return false;}
 function wp_parse_url($u,$c=-1){return parse_url($u,$c);}
@@ -249,7 +250,7 @@ $res = Lets_Cookies_Page_Blocker::filter($page);
 $cnt = function($needle) use ($res){ return substr_count($res,$needle); };
 ok(strpos($res,'<script id="lets-cookies-consent-mode">')!==false, 'script do Consent Mode do plugin fica intacto');
 ok(preg_match('#<script type="text/plain" data-lets-category="analytics" data-lets-service="ga4"[^>]*data-lets-src="https://www.googletagmanager.com/gtag/js\?id=GT-ABC123"#',$res)===1, 'gtag do Site Kit vira text/plain em Analíticos');
-ok(strpos($res,'async data-lets-src')!==false || preg_match('#data-lets-service="ga4" async#',$res)===1, 'atributo async é mantido');
+ok(preg_match('#<script type="text/plain"[^>]*data-lets-service="ga4"[^>]*\sasync[\s>]#',$res)===1, 'atributo async é mantido');
 ok(preg_match('#data-lets-service="ga4" id="google_gtagjs-js-after">#',$res)===1, 'config inline do gtag (Site Kit) bloqueada em Analíticos');
 ok(preg_match('#data-lets-category="embedded" data-lets-service="youtube" data-lets-src="https://www.youtube.com/iframe_api"#',$res)===1, 'iframe_api do YouTube no tema bloqueado em Conteúdo incorporado');
 ok(strpos($res,'<script type="application/ld+json">')!==false, 'JSON-LD do Yoast não é mexido');
@@ -261,7 +262,7 @@ ok(preg_match('#data-lets-category="marketing" data-lets-service="rdstation" dat
 ok(preg_match('#data-lets-service="meta">!function#',$res)===1, 'pixel do Meta colado no tema bloqueado');
 ok(strpos($res,'facebook.com/tr')===false && strpos($res,'ns.html')===false, 'pixels em <noscript> removidos');
 ok(strpos($res,'<noscript>Ative o JavaScript</noscript>')!==false, '<noscript> comum fica');
-ok(preg_match('#data-lets-service="addtoany" async data-lets-src="https://static.addtoany.com#',$res)===1, 'AddToAny bloqueado');
+ok(preg_match('#data-lets-service="addtoany"[^>]*data-lets-src="https://static.addtoany.com[^>]*\sasync[\s>]#',$res)===1, 'AddToAny bloqueado');
 ok(preg_match('#data-lets-service="linkedin" data-lets-type="module" data-lets-src=#',$res)===1, 'script module guarda o tipo para ser liberado como module');
 ok(strpos($res,'lets-ck-embed')!==false && strpos($res,' src="https://www.google.com/maps')===false, 'mapa no rodapé do tema vira aviso');
 ok(Lets_Cookies_Page_Blocker::filter($res)===$res, 'aplicar duas vezes não muda nada');
