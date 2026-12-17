@@ -22,7 +22,7 @@ class Lets_Cookies_Catalog {
 	public static function services() {
 		$services = array(
 			'lets_cookies' => array(
-				'name'     => 'Lets Cookies (este site)',
+				'name'     => 'LETS Cookies (este site)',
 				'category' => 'necessary',
 				'cookies'  => array(
 					array( 'lets_cookies_consent', 'Este site', 'Guarda a sua escolha sobre cookies, para o aviso não reaparecer a cada página.', '6 meses' ),
