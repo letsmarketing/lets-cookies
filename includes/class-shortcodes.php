@@ -110,7 +110,7 @@ class Lets_Cookies_Links {
 	}
 
 	public static function menu_box() {
-		add_meta_box( 'lets-cookies-menu', 'Lets Cookies', array( __CLASS__, 'render_menu_box' ), 'nav-menus', 'side', 'low' );
+		add_meta_box( 'lets-cookies-menu', 'LETS Cookies', array( __CLASS__, 'render_menu_box' ), 'nav-menus', 'side', 'low' );
 	}
 
 	/**
@@ -191,7 +191,7 @@ class Lets_Cookies_Links {
 	var el = wp.element.createElement, be = wp.blockEditor, C = wp.components, SSR = wp.serverSideRender;
 	wp.blocks.registerBlockType('lets-cookies/preferencias', {
 		apiVersion: 2, title: 'Preferências de cookies', icon: 'shield', category: 'widgets',
-		description: 'Link que reabre o painel do Lets Cookies.',
+		description: 'Link que reabre o painel do LETS Cookies.',
 		attributes: { text: { type: 'string', default: '' } },
 		edit: function (p) {
 			return el('div', be.useBlockProps(), [
@@ -375,7 +375,7 @@ class Lets_Cookies_Policy {
 		// Aviso só para quem administra o site.
 		$missing = self::missing( $p );
 		if ( $missing && function_exists( 'current_user_can' ) && current_user_can( 'manage_options' ) ) {
-			$html .= '<div class="lets-ck-policy__admin" style="border:2px solid #b32d2e;padding:12px 16px;margin:0 0 24px"><strong>Só administradores veem este aviso.</strong> Preencha em Lets Cookies &gt; Política: ' . esc_html( implode( '; ', $missing ) ) . '.</div>';
+			$html .= '<div class="lets-ck-policy__admin" style="border:2px solid #b32d2e;padding:12px 16px;margin:0 0 24px"><strong>Só administradores veem este aviso.</strong> Preencha em LETS Cookies &gt; Política: ' . esc_html( implode( '; ', $missing ) ) . '.</div>';
 		}
 
 		// 1. Quem somos.

@@ -1,5 +1,5 @@
 /*!
- * Lets Cookies — banner e consentimento (LGPD).
+ * LETS Cookies — banner e consentimento (LGPD).
  * Sem dependências. Nada de terceiros é carregado antes da escolha do visitante.
  */
 (function (window, document) {
@@ -654,7 +654,7 @@
 	/* ---------- Início ---------- */
 
 	function showPreviewBadge() {
-		var b = el('div', { className: 'lets-ck-preview', role: 'status' }, 'Pré-visualização do Lets Cookies: as escolhas não são gravadas nem registradas.');
+		var b = el('div', { className: 'lets-ck-preview', role: 'status' }, 'Pré-visualização do LETS Cookies: as escolhas não são gravadas nem registradas.');
 		b.style.cssText = 'position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:2147483647;background:#1d2327;color:#fff;font:13px/1.4 sans-serif;padding:6px 12px;border-radius:0 0 6px 6px';
 		document.body.appendChild(b);
 	}

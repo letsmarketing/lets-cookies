@@ -890,7 +890,7 @@ class Lets_Cookies_Health {
 			}
 			$via = array();
 			if ( $lets ) {
-				$via[] = 'Lets Cookies (Integrações)';
+				$via[] = 'LETS Cookies (Integrações)';
 			}
 			$via = array_merge( $via, $others );
 
@@ -903,7 +903,7 @@ class Lets_Cookies_Health {
 				$text   = sprintf( 'A categoria %s está desligada na aba Geral: esta ferramenta nunca vai rodar.', $labels[ $category ] );
 			} elseif ( $lets && ( $seen || isset( $loaders[ $key ] ) ) ) {
 				$status = 'error';
-				$text   = sprintf( 'Instalada duas vezes: pelo Lets Cookies e por %s. Apague o campo na aba Integrações ou desligue a ferramenta em %s.', implode( ', ', $others ), implode( ', ', $others ) );
+				$text   = sprintf( 'Instalada duas vezes: pelo LETS Cookies e por %s. Apague o campo na aba Integrações ou desligue a ferramenta em %s.', implode( ', ', $others ), implode( ', ', $others ) );
 			} elseif ( $count > 1 ) {
 				$status = 'error';
 				$text   = sprintf( 'O código aparece %d vezes na página inicial. Deixe só uma instalação (veja plugins como WPCode e o código do tema).', $count );
@@ -959,7 +959,7 @@ class Lets_Cookies_Health {
 	public static function site_issues( $s, $conflicts ) {
 		$out = array();
 		if ( $conflicts ) {
-			$out[] = array( 'error', sprintf( 'Outro gerenciador de cookies está ativo: %s. Dois banners brigam entre si e um pode liberar o que o outro bloqueia. Desative em Plugins e deixe só o Lets Cookies.', implode( ', ', $conflicts ) ) );
+			$out[] = array( 'error', sprintf( 'Outro gerenciador de cookies está ativo: %s. Dois banners brigam entre si e um pode liberar o que o outro bloqueia. Desative em Plugins e deixe só o LETS Cookies.', implode( ', ', $conflicts ) ) );
 		}
 		if ( empty( $s['page_blocking'] ) ) {
 			$out[] = array( 'warning', 'O bloqueio na página inteira está desligado: ferramentas instaladas por outros plugins ou pelo tema carregam sem consentimento.' );
@@ -1167,7 +1167,7 @@ class Lets_Cookies_Health {
 		}
 		$error = is_wp_error( $resp )
 			? 'O servidor não conseguiu abrir a própria página inicial (' . $resp->get_error_message() . ').'
-			: 'A página inicial abriu (código ' . wp_remote_retrieve_response_code( $resp ) . '), mas não passou pelo Lets Cookies. Pode ser cache do servidor: limpe o cache e tente de novo.';
+			: 'A página inicial abriu (código ' . wp_remote_retrieve_response_code( $resp ) . '), mas não passou pelo LETS Cookies. Pode ser cache do servidor: limpe o cache e tente de novo.';
 		$result = array(
 			'time'   => time(),
 			'ok'     => false,

@@ -97,7 +97,7 @@ class Lets_Cookies_Admin {
 		$conflicts = Lets_Cookies_Health::conflicts();
 		if ( $conflicts ) {
 			printf(
-				'<div class="notice notice-error"><p><strong>Lets Cookies:</strong> %s também está ativo. Dois gerenciadores de cookies no mesmo site brigam entre si: deixe só um. <a href="%s">Ver a situação do site</a>.</p></div>',
+				'<div class="notice notice-error"><p><strong>LETS Cookies:</strong> %s também está ativo. Dois gerenciadores de cookies no mesmo site brigam entre si: deixe só um. <a href="%s">Ver a situação do site</a>.</p></div>',
 				esc_html( implode( ', ', $conflicts ) ),
 				esc_url( self::page_url() )
 			);
@@ -105,14 +105,14 @@ class Lets_Cookies_Admin {
 		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
 		if ( '' === $s['policy_url'] && ! ( $screen && false !== strpos( (string) $screen->id, self::PAGE ) ) ) {
 			printf(
-				'<div class="notice notice-warning"><p><strong>Lets Cookies:</strong> preencha o link da Política de Cookies em <a href="%s">Lets Cookies &gt; Geral</a>. Sem ele, o banner fica sem o link para a política e para o exercício de direitos.</p></div>',
+				'<div class="notice notice-warning"><p><strong>LETS Cookies:</strong> preencha o link da Política de Cookies em <a href="%s">LETS Cookies &gt; Geral</a>. Sem ele, o banner fica sem o link para a política e para o exercício de direitos.</p></div>',
 				esc_url( self::page_url() )
 			);
 		}
 	}
 
 	public static function menu() {
-		add_menu_page( 'Lets Cookies', 'Lets Cookies', 'manage_options', self::PAGE, array( __CLASS__, 'render' ), self::menu_icon(), 81 );
+		add_menu_page( 'LETS Cookies', 'LETS Cookies', 'manage_options', self::PAGE, array( __CLASS__, 'render' ), self::menu_icon(), 81 );
 	}
 
 	public static function register() {
@@ -154,7 +154,7 @@ class Lets_Cookies_Admin {
 		$labels = Lets_Cookies_Settings::category_labels();
 		?>
 		<div class="wrap">
-			<h1>Lets Cookies</h1>
+			<h1>LETS Cookies</h1>
 			<?php settings_errors(); ?>
 			<nav class="nav-tab-wrapper">
 				<?php foreach ( $tabs as $key => $label ) : ?>
@@ -223,7 +223,7 @@ class Lets_Cookies_Admin {
 					<tr>
 						<th scope="row">Botão flutuante</th>
 						<td><label><input type="checkbox" name="<?php echo esc_attr( self::field_name( 'show_floating' ) ); ?>" value="1" <?php checked( $s['show_floating'], 1 ); ?>> Mostrar botão para reabrir as preferências</label>
-						<p class="description">Se desligar, ponha o link no rodapé sem mexer no tema: item "Preferências de cookies" em Aparência &gt; Menus (caixa Lets Cookies), bloco "Preferências de cookies" ou shortcode <code>[lets_cookies_preferencias]</code>. No código do tema: <code>lets_cookies_preferences_link()</code>.</p></td>
+						<p class="description">Se desligar, ponha o link no rodapé sem mexer no tema: item "Preferências de cookies" em Aparência &gt; Menus (caixa LETS Cookies), bloco "Preferências de cookies" ou shortcode <code>[lets_cookies_preferencias]</code>. No código do tema: <code>lets_cookies_preferences_link()</code>.</p></td>
 					</tr>
 					<tr>
 						<th scope="row">Conteúdo incorporado</th>
@@ -318,8 +318,8 @@ class Lets_Cookies_Admin {
 							<p><strong>Como instalar as ferramentas de medição e marketing</strong></p>
 							<ol>
 								<li><strong>Uma ferramenta, um caminho.</strong> Cole o ID aqui <em>ou</em> instale do jeito de sempre (Site Kit, plugin do RD Station, dentro do Tag Manager). Nunca pelos dois: a ferramenta carrega duas vezes e os números dobram.</li>
-								<li><strong>Nada de outro plugin de cookies</strong> (CookieYes, Complianz etc.). O Lets Cookies já faz o banner, e dois banners brigam entre si.</li>
-								<li><strong>Instalou fora daqui?</strong> Tudo bem: o Lets Cookies segura a ferramenta até o consentimento. Confira em <a href="<?php echo esc_url( self::page_url() ); ?>">Geral &gt; Situação do site</a>, com o botão "Verificar o site agora".</li>
+								<li><strong>Nada de outro plugin de cookies</strong> (CookieYes, Complianz etc.). O LETS Cookies já faz o banner, e dois banners brigam entre si.</li>
+								<li><strong>Instalou fora daqui?</strong> Tudo bem: o LETS Cookies segura a ferramenta até o consentimento. Confira em <a href="<?php echo esc_url( self::page_url() ); ?>">Geral &gt; Situação do site</a>, com o botão "Verificar o site agora".</li>
 							</ol>
 						</div>
 					</td></tr>
