@@ -211,6 +211,12 @@ await new Promise(r => setTimeout(r, 400));
   ok(wp.__posts.length === 0, 'pré-visualização não cria registro');
   ok(wp.document.cookie.includes('"analytics":true') || wp.document.cookie === before, 'pré-visualização não troca a escolha guardada');
 
+  console.log('Ferramentas da categoria no painel (0.9.5)');
+  let wt = await page(null, { config: { categories: [ { key: 'necessary', label: 'Necessários', description: 'd', required: true, cookies: [] }, { key: 'embedded', label: 'Conteúdo incorporado', description: 'e', required: false, cookies: [], tools: ['AddToAny (botões de compartilhar)'] } ] } });
+  click(wt, q(wt, '#footer-link'));
+  const tl = q(wt, '.lets-ck-cat-tools');
+  ok(tl && tl.textContent === 'Ferramentas: AddToAny (botões de compartilhar).', 'painel mostra as ferramentas de uma categoria sem cookies');
+
   console.log('Link do menu');
   let w11 = await page('lets_cookies_consent=' + encodeURIComponent(JSON.stringify({ v: 2, id: 'a', c: { analytics: false, embedded: false }, t: Date.now(), l: 1 })), { extra: '<ul><li class="menu-item lets-cookies-open"><a id="mi" href="https://site.test/en/#lets-cookies">Cookie preferences</a></li></ul>' });
   click(w11, q(w11, '#mi'));

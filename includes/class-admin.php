@@ -643,7 +643,7 @@ class Lets_Cookies_Admin {
 		<tr>
 			<th scope="row" colspan="2"><h2 style="margin:24px 0 0">Outros serviços</h2>
 			<p class="description" style="font-weight:normal">Para ferramentas que não estão na aba Integrações, ou para listar cookies de algo que outro plugin carrega. Depois de salvar, aparecem mais duas linhas em branco.</p>
-			<p class="description" style="font-weight:normal"><strong>Atenção:</strong> quem recusar uma categoria tem os cookies listados nela apagados. Cookies de login, carrinho, idioma ou segurança vão sempre em "Estritamente necessários".</p></th>
+			<p class="description" style="font-weight:normal"><strong>Atenção:</strong> quem recusar uma categoria tem os cookies listados nela apagados. Cookies de login, carrinho ou segurança vão sempre em "Estritamente necessários".</p></th>
 		</tr>
 		<?php
 		$warnings = array();

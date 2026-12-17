@@ -134,6 +134,7 @@ gtag('consent', 'default', {ad_storage:'denied', ad_user_data:'denied', ad_perso
 		$labels     = Lets_Cookies_Settings::category_labels( $lang );
 		$enabled    = Lets_Cookies_Settings::enabled_categories();
 		$cookies    = Lets_Cookies_Catalog::cookies_by_category();
+		$tools      = Lets_Cookies_Catalog::services_by_category( $lang );
 		$categories = array();
 
 		foreach ( array_merge( array( 'necessary' ), $enabled ) as $cat ) {
@@ -142,6 +143,7 @@ gtag('consent', 'default', {ad_storage:'denied', ad_user_data:'denied', ad_perso
 				'label'       => $labels[ $cat ],
 				'description' => $texts[ 'cat_' . $cat ],
 				'required'    => 'necessary' === $cat,
+				'tools'       => 'necessary' !== $cat && isset( $tools[ $cat ] ) ? $tools[ $cat ] : array(),
 				'cookies'     => isset( $cookies[ $cat ] ) ? array_map( 'en' === $lang ? array( 'Lets_Cookies_Settings', 'translate_cookie' ) : array( __CLASS__, 'without_en' ), $cookies[ $cat ] ) : array(),
 			);
 		}

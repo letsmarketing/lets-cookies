@@ -440,6 +440,9 @@
 			}
 			box.appendChild(head);
 			box.appendChild(el('p', { className: 'lets-ck-cat-desc', id: 'lets-ck-cat-' + cat.key + '-desc' }, cat.description));
+			if (cat.tools && cat.tools.length) {
+				box.appendChild(el('p', { className: 'lets-ck-cat-tools' }, (U.tools || 'Ferramentas: %s.').replace('%s', cat.tools.join(', '))));
+			}
 			if (cat.cookies && cat.cookies.length) {
 				var det = el('details', { className: 'lets-ck-cookies' });
 				det.appendChild(el('summary', {}, U.view_cookies + ' (' + cat.cookies.length + ')'));

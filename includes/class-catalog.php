@@ -99,6 +99,7 @@ class Lets_Cookies_Catalog {
 			),
 			'addtoany'     => array(
 				'name'     => 'AddToAny (botões de compartilhar)',
+				'name_en'  => 'AddToAny (share buttons)',
 				'category' => 'embedded',
 				'cookies'  => array(),
 			),
@@ -262,6 +263,28 @@ class Lets_Cookies_Catalog {
 	 *
 	 * @return array<string,array> categoria => lista de [nome, provedor, finalidade, prazo, serviço]
 	 */
+	/**
+	 * Nomes das ferramentas ativas por categoria, inclusive as que não têm
+	 * cookies cadastrados (como botões de compartilhar), para a política e o
+	 * painel citarem toda ferramenta que depende de consentimento.
+	 *
+	 * @param string $lang Idioma (pt ou en).
+	 * @return array categoria => [ nomes ].
+	 */
+	public static function services_by_category( $lang = 'pt' ) {
+		$out = array();
+		foreach ( self::active_services() as $key => $service ) {
+			if ( 'lets_cookies' === $key || empty( $service['category'] ) ) {
+				continue;
+			}
+			$name = 'en' === $lang && ! empty( $service['name_en'] ) ? $service['name_en'] : $service['name'];
+			if ( ! isset( $out[ $service['category'] ] ) || ! in_array( $name, $out[ $service['category'] ], true ) ) {
+				$out[ $service['category'] ][] = $name;
+			}
+		}
+		return $out;
+	}
+
 	public static function cookies_by_category() {
 		$grouped = array();
 		foreach ( self::active_services() as $service ) {

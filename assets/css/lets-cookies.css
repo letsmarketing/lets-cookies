@@ -59,9 +59,15 @@
 
 .lets-ck-text,
 .lets-ck-cat-desc,
+.lets-ck-cat-tools,
 .lets-ck-browser {
 	margin: 0 0 12px;
 	color: var(--lets-ck-text, #1f1f1f);
+}
+
+.lets-ck-cat-tools {
+	margin-top: -6px;
+	font-size: 13px;
 }
 
 .lets-ck-links {

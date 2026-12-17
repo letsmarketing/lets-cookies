@@ -1005,10 +1005,12 @@ class Lets_Cookies_Health {
 
 	/**
 	 * Cookies que um site costuma precisar para funcionar (login, carrinho,
-	 * idioma, segurança). Listados fora de "Estritamente necessários", seriam
-	 * apagados de quem recusa a categoria.
+	 * segurança). Listados fora de "Estritamente necessários", seriam apagados
+	 * de quem recusa a categoria. Cookies de idioma (qTranslate, Polylang) ficam
+	 * fora: a revisão jurídica os classifica como funcionais, e o idioma segue
+	 * pelo endereço da página.
 	 */
-	const ESSENTIAL_COOKIES = '/^(wordpress_|wp-|wp_|woocommerce_|wc_|PHPSESSID$|qtrans_|pll_|lets_cookies|__cf|cf_clearance$|_GRECAPTCHA$|wfwaf-)/i';
+	const ESSENTIAL_COOKIES = '/^(wordpress_|wp-|wp_|woocommerce_|wc_|PHPSESSID$|lets_cookies|__cf|cf_clearance$|_GRECAPTCHA$|wfwaf-)/i';
 
 	/**
 	 * Problemas nos serviços cadastrados à mão (aba Serviços e cookies).
@@ -1026,7 +1028,7 @@ class Lets_Cookies_Health {
 			foreach ( (array) ( isset( $svc['cookies'] ) ? $svc['cookies'] : array() ) as $c ) {
 				$cookie = isset( $c[0] ) ? (string) $c[0] : '';
 				if ( 'necessary' !== $cat && preg_match( self::ESSENTIAL_COOKIES, $cookie ) ) {
-					$out[] = array( 'error', sprintf( '%s: o cookie %s parece ser do próprio site (login, carrinho, idioma ou segurança) e está em %s. Quem recusar essa categoria terá o cookie apagado. Se ele for necessário, mude a categoria do serviço ou tire o cookie da lista.', $name, $cookie, isset( $labels[ $cat ] ) ? $labels[ $cat ] : $cat ), $i );
+					$out[] = array( 'error', sprintf( '%s: o cookie %s parece ser do próprio site (login, carrinho ou segurança) e está em %s. Quem recusar essa categoria terá o cookie apagado. Se ele for necessário, mude a categoria do serviço ou tire o cookie da lista.', $name, $cookie, isset( $labels[ $cat ] ) ? $labels[ $cat ] : $cat ), $i );
 				}
 				if ( '' === trim( isset( $c[1] ) ? (string) $c[1] : '' ) ) {
 					$out[] = array( 'warning', sprintf( '%s: o cookie %s está sem a finalidade (o que vem depois da primeira barra |). O visitante vê a linha em branco na lista de cookies.', $name, $cookie ), $i );

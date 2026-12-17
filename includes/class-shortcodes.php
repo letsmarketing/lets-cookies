@@ -48,18 +48,26 @@ class Lets_Cookies_Shortcodes {
 		$texts   = Lets_Cookies_Settings::texts();
 		$ui      = Lets_Cookies_Settings::ui_strings( $lang );
 		$grouped = Lets_Cookies_Catalog::cookies_by_category();
+		$tools   = Lets_Cookies_Catalog::services_by_category( $lang );
 		$order   = array_merge( array( 'necessary' ), Lets_Cookies_Settings::enabled_categories() );
 		$tag     = in_array( strtolower( $atts['titulo'] ), array( 'h2', 'h3', 'h4', 'h5', 'strong' ), true ) ? strtolower( $atts['titulo'] ) : 'h3';
 		$desc    = ! in_array( strtolower( (string) $atts['descricao'] ), array( 'nao', 'não', 'no', '0', 'false' ), true );
 		$html    = '<div class="lets-ck-policy-table">';
 
 		foreach ( $order as $cat ) {
-			if ( empty( $grouped[ $cat ] ) ) {
+			// Categoria sem cookie cadastrado também entra se tiver ferramenta (ex.: botões de compartilhar).
+			if ( empty( $grouped[ $cat ] ) && ( 'necessary' === $cat || empty( $tools[ $cat ] ) ) ) {
 				continue;
 			}
 			$html .= '<' . $tag . '>' . esc_html( $labels[ $cat ] ) . '</' . $tag . '>';
 			if ( $desc && ! empty( $texts[ 'cat_' . $cat ] ) ) {
 				$html .= '<p>' . esc_html( $texts[ 'cat_' . $cat ] ) . '</p>';
+			}
+			if ( 'necessary' !== $cat && ! empty( $tools[ $cat ] ) ) {
+				$html .= '<p class="lets-ck-policy-table__tools">' . esc_html( sprintf( $ui['tools'], implode( ', ', $tools[ $cat ] ) ) ) . '</p>';
+			}
+			if ( empty( $grouped[ $cat ] ) ) {
+				continue;
 			}
 			$html .= '<div class="lets-ck-policy-table__wrap"><table><thead><tr>';
 			foreach ( array( 'col_cookie', 'col_provider', 'col_purpose', 'col_duration' ) as $col ) {

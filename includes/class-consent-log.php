@@ -549,13 +549,17 @@ class Lets_Cookies_Notices {
 					'duration' => isset( $c['duration'] ) ? $c['duration'] : '',
 				);
 			}
-			$categories[] = array(
+			$item = array(
 				'key'         => $cat['key'],
 				'label'       => $cat['label'],
 				'description' => $cat['description'],
 				'required'    => ! empty( $cat['required'] ),
 				'cookies'     => $cookies,
 			);
+			if ( ! empty( $cat['tools'] ) ) {
+				$item['tools'] = array_values( (array) $cat['tools'] );
+			}
+			$categories[] = $item;
 		}
 		return array(
 			'lang'           => (string) $config['lang'],

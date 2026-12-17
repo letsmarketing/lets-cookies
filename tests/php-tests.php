@@ -430,6 +430,22 @@ $iss9 = Lets_Cookies_Health::site_issues(Lets_Cookies_Settings::get(), array());
 ok((bool)array_filter($iss9, function($i){return strpos($i[1],'Contraste')!==false;}), 'contraste baixo nos botões: aviso');
 ok(Lets_Cookies_Consent_Log::by_consent_id("x' OR 1=1")===array(), 'busca por código recusa o que não é UUID');
 
+echo "Ferramentas sem cookies na política e no painel (0.9.5)\n";
+$GLOBALS['opts']['lets_cookies_settings']['enabled_categories']=array('embedded');
+$GLOBALS['opts']['lets_cookies_settings']['embed_providers']=array();
+$GLOBALS['opts']['lets_cookies_settings']['page_blocking']=1;
+$GLOBALS['opts'][Lets_Cookies_Page_Blocker::DETECTED]=array('addtoany'=>array('category'=>'embedded','seen'=>time(),'count'=>1));
+$tb = Lets_Cookies_Shortcodes::table(array());
+ok(strpos($tb,'Conteúdo incorporado')!==false && strpos($tb,'Ferramentas: AddToAny (botões de compartilhar).')!==false, 'categoria só com ferramenta sem cookies aparece na política, com a ferramenta');
+$GLOBALS['lc_lang']='en'; $tbe = Lets_Cookies_Shortcodes::table(array()); $GLOBALS['lc_lang']='pt';
+ok(strpos($tbe,'Tools: AddToAny (share buttons).')!==false, 'nome da ferramenta em inglês');
+$cfgT = Lets_Cookies_Frontend::config();
+$emb = array_values(array_filter($cfgT['categories'],function($c){return $c['key']==='embedded';}));
+ok($emb && $emb[0]['tools']===array('AddToAny (botões de compartilhar)'), 'painel recebe as ferramentas da categoria');
+$wq = Lets_Cookies_Health::service_warnings(array('custom_services'=>Lets_Cookies_Settings::sanitize_services(array(array('name'=>'Idioma','category'=>'functional','cookies'=>'qtrans_front_language | Idioma | 1 ano')))));
+ok(!array_filter($wq,function($x){return $x[0]==='error';}), 'cookie de idioma em funcionais não é marcado como erro');
+$GLOBALS['opts'][Lets_Cookies_Page_Blocker::DETECTED]=array();
+
 echo "Painel: avisos para a equipe (0.9.4)\n";
 $GLOBALS['opts']['lets_cookies_settings']['enabled_categories']=array('analytics','marketing');
 $sv = Lets_Cookies_Settings::sanitize_services(array(
