@@ -59,9 +59,15 @@
 
 .lets-ck-text,
 .lets-ck-cat-desc,
+.lets-ck-cat-tools,
 .lets-ck-browser {
 	margin: 0 0 12px;
 	color: var(--lets-ck-text, #1f1f1f);
+}
+
+.lets-ck-cat-tools {
+	margin-top: -6px;
+	font-size: 13px;
 }
 
 .lets-ck-links {
@@ -88,7 +94,7 @@
 	border: 2px solid var(--lets-ck-primary, #55693c);
 	border-radius: var(--lets-ck-radius);
 	background: var(--lets-ck-primary, #55693c);
-	color: #fff;
+	color: var(--lets-ck-on-primary, #fff);
 	font: inherit;
 	font-size: 14px;
 	font-weight: 600;
@@ -105,6 +111,36 @@
 .lets-ck-cookies summary:focus-visible {
 	outline: 3px solid var(--lets-ck-text, #1f1f1f);
 	outline-offset: 2px;
+}
+
+/* Conteúdos autorizados um a um. */
+.lets-ck-individual {
+	margin: 12px 0 0;
+	font-size: 13px;
+}
+.lets-ck-individual p {
+	margin: 0 0 4px;
+}
+.lets-ck-link-btn {
+	background: none;
+	border: 0;
+	padding: 0;
+	color: inherit;
+	text-decoration: underline;
+	cursor: pointer;
+	font: inherit;
+}
+.lets-ck-link-btn:focus-visible {
+	outline: 3px solid currentColor;
+	outline-offset: 2px;
+}
+
+/* Código da escolha, no painel de preferências. */
+.lets-ck-receipt {
+	margin: 12px 0 0;
+	font-size: 12px;
+	opacity: .85;
+	word-break: break-all;
 }
 
 /* ---------- Preferências (2º nível) ---------- */
@@ -240,7 +276,7 @@ html.lets-ck-open { overflow: hidden; }
 	border: 0;
 	border-radius: 50%;
 	background: var(--lets-ck-primary, #55693c);
-	color: #fff;
+	color: var(--lets-ck-on-primary, #fff);
 	box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
 	cursor: pointer;
 	display: flex;
@@ -288,7 +324,7 @@ html.lets-ck-open { overflow: hidden; }
 	border: 0;
 	border-radius: var(--lets-ck-radius);
 	background: var(--lets-ck-primary, #55693c);
-	color: #fff;
+	color: var(--lets-ck-on-primary, #fff);
 	font: inherit;
 	font-weight: 700;
 	cursor: pointer;
@@ -306,3 +342,11 @@ html.lets-ck-open { overflow: hidden; }
 	.lets-ck-switch,
 	.lets-ck-switch::after { transition: none; }
 }
+
+/* Tabela da política: [lets_cookies_tabela] */
+.lets-ck-policy-table__wrap { overflow-x: auto; margin: 0 0 1.5em; }
+.lets-ck-policy-table table { width: 100%; border-collapse: collapse; font-size: .9em; }
+.lets-ck-policy-table th,
+.lets-ck-policy-table td { border: 1px solid rgba(0, 0, 0, .15); padding: .5em .7em; text-align: left; vertical-align: top; }
+.lets-ck-policy-table th { background: rgba(0, 0, 0, .04); font-weight: 600; }
+.lets-ck-policy-table code { white-space: nowrap; background: none; padding: 0; font-size: .95em; }

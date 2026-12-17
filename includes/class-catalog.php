@@ -28,6 +28,13 @@ class Lets_Cookies_Catalog {
 					array( 'lets_cookies_consent', 'Este site', 'Guarda a sua escolha sobre cookies, para o aviso não reaparecer a cada página.', '6 meses' ),
 				),
 			),
+			'recaptcha'    => array(
+				'name'     => 'Google reCAPTCHA',
+				'category' => 'necessary',
+				'cookies'  => array(
+					array( '_GRECAPTCHA', 'Google', 'Diferencia pessoas de robôs para proteger os formulários contra spam e fraude.', '6 meses', true, 'Tells people apart from bots to protect forms against spam and fraud.' ),
+				),
+			),
 			'ga4'          => array(
 				'name'     => 'Google Analytics',
 				'category' => 'analytics',
@@ -35,6 +42,11 @@ class Lets_Cookies_Catalog {
 					array( '_ga', 'Google', 'Distingue visitantes para medir a audiência.', '2 anos' ),
 					array( '_ga_<ID>', 'Google', 'Mantém o estado da sessão.', '2 anos' ),
 				),
+			),
+			'gtm'          => array(
+				'name'     => 'Google Tag Manager',
+				'category' => 'analytics',
+				'cookies'  => array(),
 			),
 			'clarity'      => array(
 				'name'     => 'Microsoft Clarity',
@@ -53,6 +65,48 @@ class Lets_Cookies_Catalog {
 					array( '__trf.src', 'RD Station', 'Registra a origem da visita para a automação de marketing.', '1 ano', true ),
 					array( 'rdtrk', 'RD Station', 'Associa as visitas a um contato da base de marketing.', '1 ano', true ),
 				),
+			),
+			'google_ads'   => array(
+				'name'     => 'Google Ads',
+				'category' => 'marketing',
+				'cookies'  => array(
+					array( '_gcl_au', 'Google', 'Mede as conversões dos anúncios do Google Ads.', '3 meses' ),
+					array( 'IDE', 'Google (doubleclick.net)', 'Exibe anúncios do Google a quem visitou o site e mede os resultados.', '1 ano', true ),
+				),
+			),
+			'hotjar'       => array(
+				'name'     => 'Hotjar',
+				'category' => 'analytics',
+				'cookies'  => array(
+					array( '_hjSessionUser_<ID>', 'Hotjar', 'Identifica o visitante entre as visitas para medir o uso do site.', '1 ano', true ),
+					array( '_hjSession_<ID>', 'Hotjar', 'Une as páginas vistas numa mesma sessão.', '30 minutos', true ),
+				),
+			),
+			'tiktok'       => array(
+				'name'     => 'TikTok Pixel',
+				'category' => 'marketing',
+				'cookies'  => array(
+					array( '_ttp', 'TikTok', 'Mede campanhas e permite anúncios no TikTok.', '13 meses', true ),
+				),
+			),
+			'bing'         => array(
+				'name'     => 'Microsoft Advertising (Bing)',
+				'category' => 'marketing',
+				'cookies'  => array(
+					array( '_uetsid', 'Microsoft', 'Mede conversões de anúncios da Microsoft na sessão.', '1 dia', true ),
+					array( '_uetvid', 'Microsoft', 'Identifica o visitante para medir conversões de anúncios da Microsoft.', '13 meses', true ),
+				),
+			),
+			'addtoany'     => array(
+				'name'     => 'AddToAny (botões de compartilhar)',
+				'name_en'  => 'AddToAny (share buttons)',
+				'category' => 'embedded',
+				'cookies'  => array(),
+			),
+			'twitter'      => array(
+				'name'     => 'X (Twitter)',
+				'category' => 'embedded',
+				'cookies'  => array(),
 			),
 			'meta'         => array(
 				'name'     => 'Meta Pixel',
@@ -135,9 +189,40 @@ class Lets_Cookies_Catalog {
 			}
 		}
 
+		// O cookie de sessão do GA4 leva o ID da propriedade: _ga_<ID> vira _ga_ABC123.
+		if ( isset( $active['ga4'] ) ) {
+			foreach ( $active['ga4']['cookies'] as $i => $cookie ) {
+				if ( '_ga_<ID>' === $cookie[0] ) {
+					$active['ga4']['cookies'][ $i ][0] = '_ga_' . substr( $settings['integrations']['ga4'], 2 );
+				}
+			}
+		}
+
 		if ( in_array( 'embedded', $enabled, true ) ) {
-			foreach ( array( 'youtube', 'vimeo', 'spotify', 'soundcloud', 'googlemaps' ) as $key ) {
-				$active[ $key ] = $all[ $key ];
+			foreach ( (array) $settings['embed_providers'] as $key ) {
+				if ( isset( $all[ $key ] ) ) {
+					$active[ $key ] = $all[ $key ];
+				}
+			}
+		}
+
+		// Ferramentas que outros plugins ou o tema carregam, encontradas pelo bloqueio na página inteira.
+		if ( ! empty( $settings['page_blocking'] ) && class_exists( 'Lets_Cookies_Page_Blocker' ) ) {
+			foreach ( Lets_Cookies_Page_Blocker::detected() as $key => $info ) {
+				if ( isset( $all[ $key ] ) && ! isset( $active[ $key ] ) && ( 'necessary' === $all[ $key ]['category'] || in_array( $all[ $key ]['category'], $enabled, true ) ) ) {
+					$active[ $key ] = $all[ $key ];
+				}
+			}
+		}
+
+		// reCAPTCHA marcado na aba Política: entra na lista mesmo antes de ser visto numa página.
+		if ( ! empty( $settings['policy']['recaptcha'] ) && isset( $all['recaptcha'] ) ) {
+			$active['recaptcha'] = $all['recaptcha'];
+		}
+
+		foreach ( self::custom_services() as $key => $service ) {
+			if ( 'necessary' === $service['category'] || in_array( $service['category'], $enabled, true ) ) {
+				$active[ $key ] = $service;
 			}
 		}
 
@@ -149,10 +234,57 @@ class Lets_Cookies_Catalog {
 	}
 
 	/**
+	 * Serviços cadastrados no painel, no mesmo formato do catálogo.
+	 *
+	 * @return array<string,array>
+	 */
+	public static function custom_services() {
+		$settings = Lets_Cookies_Settings::get();
+		$out      = array();
+		foreach ( (array) $settings['custom_services'] as $i => $row ) {
+			$cookies = array();
+			foreach ( (array) $row['cookies'] as $c ) {
+				$cookies[] = array( $c[0], $row['provider'], $c[1], $c[2], false, isset( $c[3] ) ? $c[3] : '' );
+			}
+			$out[ 'custom_' . ( $i + 1 ) ] = array(
+				'name'     => $row['name'],
+				'category' => $row['category'],
+				'cookies'  => $cookies,
+				'src'      => isset( $row['src'] ) ? $row['src'] : '',
+				'code'     => isset( $row['code'] ) ? $row['code'] : '',
+				'custom'   => true,
+			);
+		}
+		return $out;
+	}
+
+	/**
 	 * Cookies ativos agrupados por categoria.
 	 *
 	 * @return array<string,array> categoria => lista de [nome, provedor, finalidade, prazo, serviço]
 	 */
+	/**
+	 * Nomes das ferramentas ativas por categoria, inclusive as que não têm
+	 * cookies cadastrados (como botões de compartilhar), para a política e o
+	 * painel citarem toda ferramenta que depende de consentimento.
+	 *
+	 * @param string $lang Idioma (pt ou en).
+	 * @return array categoria => [ nomes ].
+	 */
+	public static function services_by_category( $lang = 'pt' ) {
+		$out = array();
+		foreach ( self::active_services() as $key => $service ) {
+			if ( 'lets_cookies' === $key || empty( $service['category'] ) ) {
+				continue;
+			}
+			$name = 'en' === $lang && ! empty( $service['name_en'] ) ? $service['name_en'] : $service['name'];
+			if ( ! isset( $out[ $service['category'] ] ) || ! in_array( $name, $out[ $service['category'] ], true ) ) {
+				$out[ $service['category'] ][] = $name;
+			}
+		}
+		return $out;
+	}
+
 	public static function cookies_by_category() {
 		$grouped = array();
 		foreach ( self::active_services() as $service ) {
@@ -164,6 +296,9 @@ class Lets_Cookies_Catalog {
 					'duration' => $cookie[3],
 					'service'  => $service['name'],
 				);
+				if ( ! empty( $cookie[5] ) ) {
+					$grouped[ $service['category'] ][ count( $grouped[ $service['category'] ] ) - 1 ]['purpose_en'] = $cookie[5];
+				}
 			}
 		}
 		return $grouped;

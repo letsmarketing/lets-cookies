@@ -65,3 +65,17 @@ if ( ! function_exists( 'lets_cookies_granted' ) ) {
 			&& true === $state['c'][ $category ];
 	}
 }
+
+if ( ! function_exists( 'lets_cookies_preferences_link' ) ) {
+	/**
+	 * Link "Preferências de cookies" para o tema, no idioma da página.
+	 *
+	 * Uso no rodapé:  if ( function_exists( 'lets_cookies_preferences_link' ) ) echo lets_cookies_preferences_link();
+	 *
+	 * @param string $text Texto (opcional; padrão: rótulo do botão flutuante).
+	 * @return string
+	 */
+	function lets_cookies_preferences_link( $text = '' ) {
+		return Lets_Cookies_Shortcodes::preferences( '' !== $text ? array( 'texto' => $text ) : array() );
+	}
+}

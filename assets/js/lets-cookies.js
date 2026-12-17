@@ -10,8 +10,11 @@
 		return;
 	}
 
-	var CATS = ['analytics', 'embedded', 'marketing'];
+	var CATS = ['functional', 'analytics', 'embedded', 'marketing'];
 	var T = cfg.texts || {};
+	var U = cfg.ui || { close: 'Fechar', view_cookies: 'Ver cookies', col_cookie: 'Cookie', col_provider: 'Provedor', col_purpose: 'Finalidade', col_duration: 'Prazo' };
+	U.embed_allowed = U.embed_allowed || 'Autorizados individualmente: %s.';
+	U.embed_clear = U.embed_clear || 'Remover autorizações individuais';
 	var enabled = cfg.categories
 		.filter(function (c) { return !c.required; })
 		.map(function (c) { return c.key; });
@@ -53,7 +56,16 @@
 		}
 	}
 
+	/*
+	 * Pré-visualização (link "Ver como visitante" do painel): mostra o aviso como
+	 * para quem nunca escolheu, sem gravar a escolha nem criar registro.
+	 */
+	var PREVIEW = /[?&]lets-cookies-preview=1(&|$)/.test(window.location.search);
+
 	function writeState(s) {
+		if (PREVIEW) {
+			return;
+		}
 		var value = encodeURIComponent(JSON.stringify(s));
 		var secure = window.location.protocol === 'https:' ? '; Secure' : '';
 		document.cookie = cfg.cookieName + '=' + value + '; Max-Age=' + (cfg.cookieDays * 86400) + '; Path=/; SameSite=Lax' + secure;
@@ -61,6 +73,16 @@
 
 	function granted(cat) {
 		return !!(state && state.c && state.c[cat] === true);
+	}
+
+	/* Escolha geral feita (g: 0 = só autorizou um conteúdo específico). */
+	function hasChoice() {
+		return !!(state && state.g !== 0);
+	}
+
+	/* Provedor de conteúdo incorporado autorizado individualmente. */
+	function providerAllowed(svc) {
+		return !!(state && state.p && svc && state.p.indexOf(svc) !== -1);
 	}
 
 	/* ---------- Ativação do que foi autorizado ---------- */
@@ -79,14 +101,25 @@
 					s.setAttribute(a.name, a.value);
 				}
 			});
+			if (old.getAttribute('data-lets-type')) {
+				s.type = old.getAttribute('data-lets-type');
+			}
 			var src = old.getAttribute('data-lets-src');
 			if (src) {
+				/* Sem async/defer no original, mantém a ordem entre os scripts liberados. */
+				s.async = old.hasAttribute('async');
 				s.src = src;
-				s.async = true;
 			} else {
 				s.text = old.text;
 			}
 			old.parentNode.insertBefore(s, old.nextSibling);
+		});
+		/* Pixels em imagem. */
+		Array.prototype.forEach.call(document.querySelectorAll('img[data-lets-category][data-lets-src]'), function (img) {
+			if (granted(img.getAttribute('data-lets-category'))) {
+				img.src = img.getAttribute('data-lets-src');
+				img.removeAttribute('data-lets-src');
+			}
 		});
 	}
 
@@ -98,9 +131,12 @@
 				ad_storage: g(granted('marketing')),
 				ad_user_data: g(granted('marketing')),
 				ad_personalization: g(granted('marketing')),
-				functionality_storage: g(granted('embedded'))
+				functionality_storage: g(granted('functional') || granted('embedded'))
 			});
 		}
+		/* Evento para gatilhos do Tag Manager. */
+		window.dataLayer = window.dataLayer || [];
+		window.dataLayer.push({ event: 'lets_cookies_consent', lets_cookies: { functional: granted('functional'), analytics: granted('analytics'), embedded: granted('embedded'), marketing: granted('marketing') } });
 	}
 
 	/* O Clarity só existe depois que o script é ativado, por isso vem depois. */
@@ -123,8 +159,12 @@
 		if (!frame) {
 			return;
 		}
+		var src = frame.getAttribute('data-lets-src') || '';
+		if (!/^(https?:)?\/\//i.test(src)) {
+			return; // Só endereços da web: nada de javascript: ou data:.
+		}
 		frame = frame.cloneNode(true);
-		frame.src = frame.getAttribute('data-lets-src');
+		frame.src = src;
 		frame.removeAttribute('data-lets-src');
 		box.innerHTML = '';
 		box.appendChild(frame);
@@ -133,33 +173,63 @@
 	}
 
 	function loadPendingEmbeds() {
-		if (!granted('embedded')) {
-			return;
-		}
-		Array.prototype.forEach.call(document.querySelectorAll('.lets-ck-embed:not(.is-loaded)'), loadEmbed); // Com consentimento, todos os conteúdos carregam.
+		Array.prototype.forEach.call(document.querySelectorAll('.lets-ck-embed:not(.is-loaded)'), function (box) {
+			if (providerAllowed(box.getAttribute('data-lets-service'))) {
+				loadEmbed(box);
+			} else if (granted('embedded') && (!cfg.clickToLoad || box.classList.contains('is-pending'))) {
+				// Com "carregar só no clique", só abre o conteúdo que o visitante clicou antes de autorizar.
+				loadEmbed(box);
+			}
+		});
 	}
 
-	/* Apaga cookies próprios de categorias revogadas (os de terceiros não são acessíveis). */
-	function clearRevokedCookies(prev) {
-		var known = {
-			analytics: [/^_ga($|_)/, /^_clck$/, /^_clsk$/],
-			marketing: [/^_fbp$/, /^__trf\.src$/, /^rdtrk$/],
-			embedded: []
-		};
-		var names = document.cookie.split('; ').map(function (c) { return c.split('=')[0]; });
-		var host = window.location.hostname;
-		var domains = ['', host, '.' + host, '.' + host.split('.').slice(-3).join('.'), '.' + host.split('.').slice(-2).join('.')];
-		CATS.forEach(function (cat) {
-			if (!(prev && prev.c && prev.c[cat]) || granted(cat)) {
+	/* Cookies próprios que as ferramentas conhecidas gravam neste domínio. */
+	var KNOWN = {
+		analytics: [/^_ga($|_)/, /^_gid$/, /^_gat/, /^_clck$/, /^_clsk$/, /^_hj/],
+		marketing: [/^_gcl_/, /^_fb[pc]$/, /^__trf\.src$/, /^rdtrk$/, /^_ttp$/, /^_tt_enable_cookie$/, /^ttcsid/, /^_uet[a-z]+$/, /^li_fat_id$/]
+	};
+
+	/* Nomes listados no painel para a categoria; <ID> e * valem por qualquer trecho. */
+	function listedCookies(cat) {
+		var out = [];
+		cfg.categories.forEach(function (c) {
+			if (c.key !== cat) {
 				return;
 			}
-			names.forEach(function (n) {
-				if (known[cat].some(function (re) { return re.test(n); })) {
-					domains.forEach(function (d) {
-						document.cookie = n + '=; Max-Age=0; Path=/' + (d ? '; Domain=' + d : '');
-					});
+			(c.cookies || []).forEach(function (ck) {
+				var parts = String(ck.name || '').trim().split(/<[^>]*>|\*/);
+				if (parts.join('').length < 3) {
+					return; // Nome curto ou genérico demais para apagar com segurança.
 				}
+				out.push(new RegExp('^' + parts.map(function (p) { return p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('.*') + '$'));
 			});
+		});
+		return out;
+	}
+
+	/*
+	 * Apaga os cookies próprios das categorias não autorizadas (os de terceiros
+	 * não são acessíveis). Não toca no que também é necessário ou autorizado.
+	 */
+	function clearDeniedCookies() {
+		var hit = function (list, name) { return list.some(function (re) { return re.test(name); }); };
+		var keep = listedCookies('necessary');
+		var drop = [];
+		CATS.forEach(function (cat) {
+			if (granted(cat)) {
+				keep = keep.concat(listedCookies(cat));
+			} else {
+				drop = drop.concat(KNOWN[cat] || [], listedCookies(cat));
+			}
+		});
+		var labels = window.location.hostname.split('.');
+		var domains = [''];
+		labels.forEach(function (x, i) { domains.push('; Domain=' + labels.slice(i).join('.')); });
+		document.cookie.split('; ').forEach(function (c) {
+			var name = c.split('=')[0];
+			if (name && name !== cfg.cookieName && hit(drop, name) && !hit(keep, name)) {
+				domains.forEach(function (d) { document.cookie = name + '=; Max-Age=0; Path=/' + d; });
+			}
 		});
 	}
 
@@ -170,13 +240,15 @@
 	 * confirmar, a escolha fica marcada como pendente (l: 0) e é reenviada na
 	 * próxima página, para nenhuma escolha ficar sem registro por falha de rede.
 	 */
-	function log(action) {
-		if (!cfg.restUrl || !window.fetch) {
+	function log(action, source, provider) {
+		if (PREVIEW || !cfg.restUrl || !window.fetch) {
 			return;
 		}
 		var choices = {};
 		CATS.forEach(function (c) { choices[c] = granted(c); });
 		state.a = action;
+		state.s = source;
+		state.r = provider || '';
 		state.l = 0;
 		writeState(state);
 		var current = state;
@@ -189,9 +261,11 @@
 				body: JSON.stringify({
 					consent_id: state.id,
 					version: cfg.version,
+					notice: cfg.notice,
 					action: action,
-					choices: choices,
-					page: window.location.pathname
+					source: source,
+					provider: provider || '',
+					choices: choices
 				})
 			}).then(function (res) {
 				// 2xx: registrado. 400: corpo recusado, não adianta reenviar.
@@ -209,20 +283,31 @@
 
 	/* ---------- Salvar escolha ---------- */
 
-	function save(choices, action) {
+	function save(choices, action, source) {
 		var prev = state;
-		var revoked = prev && CATS.some(function (c) { return prev.c[c] && !choices[c]; });
+		var hadChoice = hasChoice();
+		var prevProviders = prev && prev.p ? prev.p : [];
+		var providers = action === 'reject_all' ? [] : prevProviders;
+		var revoked = !!(prev && (CATS.some(function (c) { return prev.c[c] && !choices[c]; }) || providers.length < prevProviders.length));
 		state = {
 			v: cfg.version,
 			id: prev && prev.id ? prev.id : uuid(),
 			c: choices,
+			p: providers,
+			g: 1,
+			k: 1, // Conferir os cookies de novo na próxima página.
 			t: Date.now()
 		};
 		writeState(state);
-		if (revoked && action === 'custom') {
-			action = CATS.some(function (c) { return choices[c]; }) ? 'custom' : 'revoke';
+		// Depois da primeira escolha: personalizar vira "alterou"; tirar o que estava autorizado e
+		// ficar sem nada vira "revogou". Aceitar/Rejeitar todos mantêm o nome do botão clicado.
+		var nothing = !CATS.some(function (c) { return choices[c]; }) && !providers.length;
+		if (hadChoice && revoked && nothing) {
+			action = 'revoke';
+		} else if (hadChoice && action === 'custom') {
+			action = 'update';
 		}
-		log(action);
+		log(action, source);
 		closePrefs();
 		hideBanner();
 		showFloating();
@@ -230,7 +315,7 @@
 		activateScripts();
 		updateClarity();
 		loadPendingEmbeds();
-		clearRevokedCookies(prev);
+		clearDeniedCookies();
 		document.dispatchEvent(new CustomEvent('lets_cookies_consent', { detail: { choices: choices, action: action } }));
 		// Scripts já executados não podem ser desligados: recarregar garante que parem.
 		if (revoked) {
@@ -266,8 +351,9 @@
 		var reject = el('button', { type: 'button', className: 'lets-ck-btn', 'data-lets-action': 'reject' }, T.reject_all);
 		var custom = el('button', { type: 'button', className: 'lets-ck-btn', 'data-lets-action': 'customize' }, onCustomize ? T.customize : T.save);
 		var accept = el('button', { type: 'button', className: 'lets-ck-btn', 'data-lets-action': 'accept' }, T.accept_all);
-		reject.addEventListener('click', function () { save(all(false), 'reject_all'); });
-		accept.addEventListener('click', function () { save(all(true), 'accept_all'); });
+		var source = onCustomize ? 'banner' : 'panel';
+		reject.addEventListener('click', function () { save(all(false), 'reject_all', source); });
+		accept.addEventListener('click', function () { save(all(true), 'accept_all', source); });
 		custom.addEventListener('click', onCustomize || saveFromPrefs);
 		row.appendChild(reject);
 		row.appendChild(custom);
@@ -314,12 +400,14 @@
 			bannerEl.hidden = false;
 			return;
 		}
-		bannerEl = el('div', { className: 'lets-ck-banner lets-ck-pos-' + cfg.position, role: 'region', 'aria-label': T.title });
-		bannerEl.appendChild(el('p', { className: 'lets-ck-title' }, T.title));
-		bannerEl.appendChild(el('p', { className: 'lets-ck-text' }, T.message));
+		bannerEl = el('div', { className: 'lets-ck-banner lets-ck-pos-' + cfg.position, role: 'region', 'aria-labelledby': 'lets-ck-banner-title', 'aria-describedby': 'lets-ck-banner-text' });
+		bannerEl.appendChild(el('p', { className: 'lets-ck-title', id: 'lets-ck-banner-title' }, T.title));
+		bannerEl.appendChild(el('p', { className: 'lets-ck-text', id: 'lets-ck-banner-text' }, T.message));
 		bannerEl.appendChild(links());
 		bannerEl.appendChild(buttons(function () { openPrefs(); }));
-		document.body.appendChild(bannerEl);
+		// No início da página: quem navega pelo teclado ou por leitor de tela
+		// encontra o aviso antes do conteúdo, e não só depois do rodapé.
+		document.body.insertBefore(bannerEl, document.body.firstChild);
 	}
 
 	function hideBanner() {
@@ -331,7 +419,7 @@
 	function buildPrefs() {
 		var overlay = el('div', { className: 'lets-ck-overlay' });
 		var dialog = el('div', { className: 'lets-ck-prefs', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'lets-ck-prefs-title' });
-		var close = el('button', { type: 'button', className: 'lets-ck-close', 'aria-label': 'Fechar' }, '×');
+		var close = el('button', { type: 'button', className: 'lets-ck-close', 'aria-label': U.close }, '×');
 		close.addEventListener('click', closePrefs);
 		dialog.appendChild(close);
 		dialog.appendChild(el('h2', { id: 'lets-ck-prefs-title', className: 'lets-ck-title' }, T.prefs_title));
@@ -346,18 +434,21 @@
 				head.appendChild(el('span', { className: 'lets-ck-always' }, T.always_active));
 			} else {
 				var label = el('label', { 'for': id, className: 'lets-ck-cat-name' }, cat.label);
-				var input = el('input', { type: 'checkbox', id: id, role: 'switch', 'data-lets-cat': cat.key, className: 'lets-ck-switch' });
+				var input = el('input', { type: 'checkbox', id: id, role: 'switch', 'data-lets-cat': cat.key, className: 'lets-ck-switch', 'aria-describedby': id + '-desc' });
 				head.appendChild(label);
 				head.appendChild(input);
 			}
 			box.appendChild(head);
-			box.appendChild(el('p', { className: 'lets-ck-cat-desc' }, cat.description));
+			box.appendChild(el('p', { className: 'lets-ck-cat-desc', id: 'lets-ck-cat-' + cat.key + '-desc' }, cat.description));
+			if (cat.tools && cat.tools.length) {
+				box.appendChild(el('p', { className: 'lets-ck-cat-tools' }, (U.tools || 'Ferramentas: %s.').replace('%s', cat.tools.join(', '))));
+			}
 			if (cat.cookies && cat.cookies.length) {
 				var det = el('details', { className: 'lets-ck-cookies' });
-				det.appendChild(el('summary', {}, 'Ver cookies (' + cat.cookies.length + ')'));
+				det.appendChild(el('summary', {}, U.view_cookies + ' (' + cat.cookies.length + ')'));
 				var table = el('table');
 				var thead = el('tr');
-				['Cookie', 'Provedor', 'Finalidade', 'Prazo'].forEach(function (h) { thead.appendChild(el('th', { scope: 'col' }, h)); });
+				[U.col_cookie, U.col_provider, U.col_purpose, U.col_duration].forEach(function (h) { thead.appendChild(el('th', { scope: 'col' }, h)); });
 				table.appendChild(thead);
 				cat.cookies.forEach(function (ck) {
 					var tr = el('tr');
@@ -370,8 +461,10 @@
 			dialog.appendChild(box);
 		});
 
+		dialog.appendChild(el('div', { className: 'lets-ck-individual' }));
 		dialog.appendChild(browserHelp());
 		dialog.appendChild(links());
+		dialog.appendChild(el('p', { className: 'lets-ck-receipt', 'aria-live': 'polite' }));
 		dialog.appendChild(buttons(null));
 		overlay.appendChild(dialog);
 
@@ -411,10 +504,34 @@
 		Array.prototype.forEach.call(prefsEl.querySelectorAll('input[data-lets-cat]'), function (i) {
 			i.checked = granted(i.getAttribute('data-lets-cat'));
 		});
+		showReceipt();
+		showIndividual();
 		prefsEl.hidden = false;
 		document.documentElement.classList.add('lets-ck-open');
 		var target = focusCat ? prefsEl.querySelector('input[data-lets-cat="' + focusCat + '"]') : null;
 		(target || prefsEl.querySelector('.lets-ck-close')).focus();
+	}
+
+	// Código e data da escolha atual, para o visitante pedir comprovação
+	// ou exercer direitos (LGPD, arts. 8º e 18).
+	function showReceipt() {
+		var box = prefsEl && prefsEl.querySelector('.lets-ck-receipt');
+		if (!box) {
+			return;
+		}
+		box.textContent = '';
+		if (!state || !state.id || !U.your_code) {
+			box.hidden = true;
+			return;
+		}
+		var text = U.your_code.replace('%s', state.id);
+		if (state.t && U.choice_date) {
+			try {
+				text += ' ' + U.choice_date.replace('%s', new Date(state.t).toLocaleString(document.documentElement.lang || undefined));
+			} catch (e) { /* data fica de fora */ }
+		}
+		box.textContent = text;
+		box.hidden = false;
 	}
 
 	function closePrefs() {
@@ -433,7 +550,58 @@
 		Array.prototype.forEach.call(prefsEl.querySelectorAll('input[data-lets-cat]'), function (i) {
 			c[i.getAttribute('data-lets-cat')] = i.checked;
 		});
-		save(c, 'custom');
+		save(c, 'custom', 'panel');
+	}
+
+	/*
+	 * Autorização de um conteúdo específico: libera só aquele provedor, sem
+	 * mexer nas categorias. Sem escolha geral ainda, o aviso continua na tela.
+	 */
+	function allowProvider(svc) {
+		if (!svc || !/^[a-z0-9_-]{1,40}$/.test(svc)) {
+			return;
+		}
+		if (!state) {
+			state = { v: cfg.version, id: uuid(), c: all(false), p: [], g: 0, t: Date.now() };
+		}
+		state.p = (state.p || []).filter(function (x) { return x !== svc; }).concat([svc]);
+		writeState(state);
+		log('embed_allow', 'embed', svc);
+		loadPendingEmbeds();
+	}
+
+	function providerName(svc) {
+		return (cfg.embedNames && cfg.embedNames[svc]) || svc;
+	}
+
+	/* Lista dos provedores autorizados um a um, no painel, com opção de remover. */
+	function showIndividual() {
+		var box = prefsEl && prefsEl.querySelector('.lets-ck-individual');
+		if (!box) {
+			return;
+		}
+		box.textContent = '';
+		var list = state && state.p ? state.p : [];
+		box.hidden = !list.length || !U.embed_allowed;
+		if (box.hidden) {
+			return;
+		}
+		box.appendChild(el('p', {}, U.embed_allowed.replace('%s', list.map(providerName).join(', '))));
+		var clear = el('button', { type: 'button', className: 'lets-ck-link-btn' }, U.embed_clear);
+		clear.addEventListener('click', clearProviders);
+		box.appendChild(clear);
+	}
+
+	function clearProviders() {
+		if (!state || !state.p || !state.p.length) {
+			return;
+		}
+		state.p = [];
+		writeState(state);
+		var any = CATS.some(function (c) { return granted(c); });
+		log(hasChoice() && any ? 'update' : 'revoke', 'panel');
+		closePrefs();
+		window.setTimeout(function () { window.location.reload(); }, 300);
 	}
 
 	function showFloating() {
@@ -457,7 +625,7 @@
 			return;
 		}
 		// Links "Preferências de cookies" em qualquer lugar do site.
-		var opener = t.closest('.lets-cookies-open, a[href="#lets-cookies"], a[href="#preferencias-de-cookies"]');
+		var opener = t.closest('.lets-cookies-open, a[href$="#lets-cookies"], a[href$="#preferencias-de-cookies"]');
 		if (opener) {
 			e.preventDefault();
 			openPrefs();
@@ -467,11 +635,11 @@
 		var btn = t.closest('.lets-ck-embed__btn');
 		if (btn) {
 			var box = btn.closest('.lets-ck-embed');
-			if (granted('embedded')) {
+			var svc = box.getAttribute('data-lets-service');
+			if (granted('embedded') || providerAllowed(svc)) {
 				loadEmbed(box);
 			} else {
-				box.classList.add('is-pending');
-				openPrefs(enabled.indexOf('embedded') !== -1 ? 'embedded' : null);
+				allowProvider(svc);
 			}
 		}
 	});
@@ -485,18 +653,37 @@
 
 	/* ---------- Início ---------- */
 
+	function showPreviewBadge() {
+		var b = el('div', { className: 'lets-ck-preview', role: 'status' }, 'Pré-visualização do Lets Cookies: as escolhas não são gravadas nem registradas.');
+		b.style.cssText = 'position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:2147483647;background:#1d2327;color:#fff;font:13px/1.4 sans-serif;padding:6px 12px;border-radius:0 0 6px 6px';
+		document.body.appendChild(b);
+	}
+
 	function start() {
-		state = readState();
-		if (state && state.l === 0) {
-			log(state.a || 'custom'); // Registro que não chegou ao servidor.
+		if (PREVIEW) {
+			state = null;
+			showPreviewBadge();
+			showBanner();
+			return;
 		}
-		if (state) {
+		state = readState();
+		// A ferramenta que ainda rodava na página anterior pode ter regravado o cookie: limpa mais uma vez.
+		if (state && state.k) {
+			clearDeniedCookies();
+			delete state.k;
+			writeState(state);
+		}
+		if (state && state.l === 0) {
+			log(state.a || 'custom', state.s || 'panel', state.r || ''); // Registro que não chegou ao servidor.
+		}
+		if (hasChoice()) {
 			updateConsentMode();
 			activateScripts();
 			loadPendingEmbeds();
 			updateClarity();
 			showFloating();
 		} else {
+			loadPendingEmbeds(); // Conteúdos autorizados um a um.
 			showBanner();
 		}
 	}
