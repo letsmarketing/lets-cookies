@@ -980,10 +980,68 @@ class Lets_Cookies_Health {
 		if ( $low ) {
 			$out[] = array( 'warning', sprintf( 'Contraste abaixo de 4,5:1 (%s): parte dos visitantes não consegue ler o banner. Ajuste as cores logo abaixo.', implode( ' e ', $low ) ) );
 		}
+		$bad = self::service_warnings( $s );
+		if ( $bad ) {
+			$out[] = array( 'error' === $bad[0][0] ? 'error' : 'warning', sprintf( 'Há %d ponto(s) para revisar na aba Serviços e cookies. O primeiro: %s', count( $bad ), $bad[0][1] ) );
+		}
+		if ( ! defined( 'LETS_COOKIES_LOG_KEY' ) || '' === (string) LETS_COOKIES_LOG_KEY ) {
+			$out[] = array( 'warning', 'Falta a chave dos registros no wp-config.php. Sem ela, os registros usam as chaves do WordPress, e trocá-las (como se faz depois de uma invasão) impede conferir os registros antigos. Peça a quem tem acesso aos arquivos do site para colocar, antes da linha que carrega o wp-settings.php: define( \'LETS_COOKIES_LOG_KEY\', \'um-texto-longo-e-aleatório-diferente-em-cada-site\' ); e guarde uma cópia.' );
+		}
+		if ( ! defined( 'DISABLE_WP_CRON' ) || ! DISABLE_WP_CRON ) {
+			$out[] = array( 'warning', sprintf( 'As tarefas automáticas do WordPress dependem de visitas. Em site pouco visitado, o código gerado a partir do IP pode ficar no banco mais que os 10 minutos informados na política. No painel da hospedagem, crie uma tarefa agendada (cron) a cada 5 minutos com: wget -q -O - %s >/dev/null 2>&1 e coloque no wp-config.php: define( \'DISABLE_WP_CRON\', true );', site_url( 'wp-cron.php?doing_wp_cron' ) ) );
+		}
+		$scan = get_option( self::LAST_SCAN, null );
+		if ( ! is_array( $scan ) || empty( $scan['time'] ) ) {
+			$out[] = array( 'warning', 'O site ainda não foi verificado. Use o botão "Verificar o site agora", logo abaixo, para ver o que a página inicial carrega.' );
+		} elseif ( $scan['time'] < time() - 30 * DAY_IN_SECONDS ) {
+			$out[] = array( 'warning', sprintf( 'A última verificação do site foi há %d dias. Verifique de novo, principalmente se o time de performance instalou alguma ferramenta.', (int) floor( ( time() - $scan['time'] ) / DAY_IN_SECONDS ) ) );
+		}
 		$change = self::consent_change( $s );
 		if ( $change ) {
 			$out[] = array( 'warning', sprintf( 'Entraram ferramentas que pedem consentimento desde a versão %d da política: %s. Quem já aceitou não foi avisado delas. O Guia da ANPD pede novo consentimento quando a finalidade muda: use o botão "Pedir consentimento de novo".', (int) $s['policy_version'], implode( ', ', $change ) ) );
 		}
+		return $out;
+	}
+
+	/**
+	 * Cookies que um site costuma precisar para funcionar (login, carrinho,
+	 * idioma, segurança). Listados fora de "Estritamente necessários", seriam
+	 * apagados de quem recusa a categoria.
+	 */
+	const ESSENTIAL_COOKIES = '/^(wordpress_|wp-|wp_|woocommerce_|wc_|PHPSESSID$|qtrans_|pll_|lets_cookies|__cf|cf_clearance$|_GRECAPTCHA$|wfwaf-)/i';
+
+	/**
+	 * Problemas nos serviços cadastrados à mão (aba Serviços e cookies).
+	 *
+	 * @param array $s Configurações.
+	 * @return array [ [ status, texto, índice do serviço ] ], erros primeiro.
+	 */
+	public static function service_warnings( $s ) {
+		$out     = array();
+		$enabled = Lets_Cookies_Settings::enabled_categories();
+		$labels  = Lets_Cookies_Settings::category_labels();
+		foreach ( array_values( (array) $s['custom_services'] ) as $i => $svc ) {
+			$name = isset( $svc['name'] ) ? $svc['name'] : '';
+			$cat  = isset( $svc['category'] ) ? $svc['category'] : 'analytics';
+			foreach ( (array) ( isset( $svc['cookies'] ) ? $svc['cookies'] : array() ) as $c ) {
+				$cookie = isset( $c[0] ) ? (string) $c[0] : '';
+				if ( 'necessary' !== $cat && preg_match( self::ESSENTIAL_COOKIES, $cookie ) ) {
+					$out[] = array( 'error', sprintf( '%s: o cookie %s parece ser do próprio site (login, carrinho, idioma ou segurança) e está em %s. Quem recusar essa categoria terá o cookie apagado. Se ele for necessário, mude a categoria do serviço ou tire o cookie da lista.', $name, $cookie, isset( $labels[ $cat ] ) ? $labels[ $cat ] : $cat ), $i );
+				}
+				if ( '' === trim( isset( $c[1] ) ? (string) $c[1] : '' ) ) {
+					$out[] = array( 'warning', sprintf( '%s: o cookie %s está sem a finalidade (o que vem depois da primeira barra |). O visitante vê a linha em branco na lista de cookies.', $name, $cookie ), $i );
+				}
+			}
+			if ( 'necessary' !== $cat && ! in_array( $cat, $enabled, true ) ) {
+				$out[] = array( 'warning', sprintf( '%s está em %s, categoria desligada na aba Geral: o serviço nunca vai rodar nem aparecer no aviso.', $name, isset( $labels[ $cat ] ) ? $labels[ $cat ] : $cat ), $i );
+			}
+		}
+		usort(
+			$out,
+			function ( $a, $b ) {
+				return ( 'error' === $b[0] ) - ( 'error' === $a[0] );
+			}
+		);
 		return $out;
 	}
 

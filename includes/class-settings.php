@@ -548,7 +548,7 @@ class Lets_Cookies_Settings {
 				continue;
 			}
 			$name = isset( $row['name'] ) ? sanitize_text_field( $row['name'] ) : '';
-			if ( '' === trim( $name ) ) {
+			if ( '' === trim( $name ) || ! empty( $row['remove'] ) ) {
 				continue;
 			}
 			$category = isset( $row['category'] ) && in_array( $row['category'], array_merge( array( 'necessary' ), self::CATEGORIES ), true ) ? $row['category'] : 'analytics';

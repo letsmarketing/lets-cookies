@@ -36,7 +36,7 @@ class Lets_Cookies_Frontend {
 window.dataLayer = window.dataLayer || [];
 function gtag(){dataLayer.push(arguments);}
 gtag('consent', 'default', {ad_storage:'denied', ad_user_data:'denied', ad_personalization:'denied', analytics_storage:'denied', functionality_storage:'denied', personalization_storage:'denied', security_storage:'granted', wait_for_update:500});
-(function(){try{var m=document.cookie.match(/(?:^|; )<?php echo esc_js( self::COOKIE ); ?>=([^;]*)/);if(!m)return;var s=JSON.parse(decodeURIComponent(m[1]));if(!s||s.v!==<?php echo (int) $version; ?>||!s.c||s.g===0)return;var g=function(b){return b?'granted':'denied';};gtag('consent','update',{analytics_storage:g(s.c.analytics),ad_storage:g(s.c.marketing),ad_user_data:g(s.c.marketing),ad_personalization:g(s.c.marketing),functionality_storage:g(s.c.functional||s.c.embedded)});}catch(e){}})();
+(function(){try{var m=document.cookie.match(/(?:^|; )<?php echo esc_js( self::COOKIE ); ?>=([^;]*)/);if(!m)return;var s=JSON.parse(decodeURIComponent(m[1]));if(/[?&]lets-cookies-preview=1(&|$)/.test(location.search)||!s||s.v!==<?php echo (int) $version; ?>||!s.c||s.g===0)return;var g=function(b){return b?'granted':'denied';};gtag('consent','update',{analytics_storage:g(s.c.analytics),ad_storage:g(s.c.marketing),ad_user_data:g(s.c.marketing),ad_personalization:g(s.c.marketing),functionality_storage:g(s.c.functional||s.c.embedded)});}catch(e){}})();
 </script>
 		<?php
 	}

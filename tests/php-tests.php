@@ -5,7 +5,7 @@ $GLOBALS['opts'] = array(); $GLOBALS['transients'] = array();
 function get_option($k,$d=false){return $GLOBALS['opts'][$k] ?? $d;}
 function update_option($k,$v){$GLOBALS['opts'][$k]=$v;return true;}
 function apply_filters($h,$v){return $v;}
-function wp_next_scheduled($h){return true;} function wp_schedule_single_event(){} function wp_schedule_event(){} if(!defined('MINUTE_IN_SECONDS')) define('MINUTE_IN_SECONDS',60);
+function site_url($p=''){return 'https://site.test/'.$p;} function wp_next_scheduled($h){return true;} function wp_schedule_single_event(){} function wp_schedule_event(){} if(!defined('MINUTE_IN_SECONDS')) define('MINUTE_IN_SECONDS',60);
 $GLOBALS['lc_hooks']=array(); function add_filter($h=''){ $GLOBALS['lc_hooks'][]=$h; } function add_action(){} function add_shortcode(){}
 function is_admin(){return false;} function is_feed(){return false;}
 function wp_parse_url($u,$c=-1){return parse_url($u,$c);}
@@ -429,6 +429,26 @@ $GLOBALS['opts']['lets_cookies_settings']['color_primary']='#ffff00'; $GLOBALS['
 $iss9 = Lets_Cookies_Health::site_issues(Lets_Cookies_Settings::get(), array());
 ok((bool)array_filter($iss9, function($i){return strpos($i[1],'Contraste')!==false;}), 'contraste baixo nos botões: aviso');
 ok(Lets_Cookies_Consent_Log::by_consent_id("x' OR 1=1")===array(), 'busca por código recusa o que não é UUID');
+
+echo "Painel: avisos para a equipe (0.9.4)\n";
+$GLOBALS['opts']['lets_cookies_settings']['enabled_categories']=array('analytics','marketing');
+$sv = Lets_Cookies_Settings::sanitize_services(array(
+  array('name'=>'Loja','category'=>'marketing','cookies'=>"woocommerce_cart_hash | Carrinho | Sessão\n_px | | 1 ano"),
+  array('name'=>'Chat','category'=>'functional','cookies'=>"chat_id | Conversa | 1 dia"),
+  array('name'=>'Velho','category'=>'analytics','cookies'=>'x | y | z','remove'=>'1'),
+));
+ok(count($sv)===2, 'serviço marcado para remover sai ao salvar');
+$w = Lets_Cookies_Health::service_warnings(array('custom_services'=>$sv));
+ok($w[0][0]==='error' && strpos($w[0][1],'woocommerce_cart_hash')!==false && $w[0][2]===0, 'cookie do carrinho fora de necessários: erro, apontando o serviço');
+ok((bool)array_filter($w,function($x){return strpos($x[1],'_px')!==false && strpos($x[1],'sem a finalidade')!==false;}), 'cookie sem finalidade: aviso');
+ok((bool)array_filter($w,function($x){return $x[2]===1 && strpos($x[1],'categoria desligada')!==false;}), 'serviço em categoria desligada: aviso');
+ok(Lets_Cookies_Health::service_warnings(array('custom_services'=>Lets_Cookies_Settings::sanitize_services(array(array('name'=>'Login','category'=>'necessary','cookies'=>'wordpress_logged_in_x | Login | Sessão')))))===array(), 'cookie de login em necessários: sem aviso');
+$s10 = Lets_Cookies_Settings::get(); $s10['custom_services']=$sv;
+$iss10 = Lets_Cookies_Health::site_issues($s10, array());
+ok($iss10 && (bool)array_filter($iss10,function($i){return $i[0]==='error' && strpos($i[1],'Serviços e cookies')!==false;}), 'situação do site resume os problemas dos serviços');
+ok((bool)array_filter($iss10,function($i){return strpos($i[1],'LETS_COOKIES_LOG_KEY')!==false;}), 'sem chave dos registros: aviso com a linha do wp-config');
+ok((bool)array_filter($iss10,function($i){return strpos($i[1],'DISABLE_WP_CRON')!==false && strpos($i[1],'https://site.test/wp-cron.php')!==false;}), 'tarefas dependentes de visitas: aviso com o comando de cron');
+ok((bool)array_filter($iss10,function($i){return strpos($i[1],'ainda não foi verificado')!==false;}), 'site nunca verificado: aviso');
 
 echo $fail ? "\n$fail FALHA(S)\n" : "\nTodos os testes passaram\n";
 exit($fail?1:0);

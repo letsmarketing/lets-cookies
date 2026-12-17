@@ -444,13 +444,14 @@ class Lets_Cookies_Admin {
 				<input type="hidden" name="action" value="lets_cookies_scan">
 				<?php wp_nonce_field( 'lets_cookies_scan' ); ?>
 				<button type="submit" class="button">Verificar o site agora</button>
+				<a class="button" href="<?php echo esc_url( add_query_arg( 'lets-cookies-preview', '1', home_url( '/' ) ) ); ?>" target="_blank" rel="noopener">Ver o aviso como visitante</a>
 				<span class="description" style="margin-left:8px">
 				<?php
 				if ( is_array( $scan ) && ! empty( $scan['time'] ) ) {
 					echo esc_html( 'Última verificação: ' . wp_date( 'd/m/Y \à\s H:i', $scan['time'] ) . '. ' );
 				}
 				?>
-				Abre a página inicial como um visitante e lista o que ela carrega. Rode depois de instalar ou tirar uma ferramenta.</span>
+				"Verificar" abre a página inicial como um visitante e lista o que ela carrega; rode depois de instalar ou tirar uma ferramenta. "Ver o aviso" mostra o banner como para quem nunca escolheu, sem gravar a sua escolha nem criar registro.</span>
 			</form>
 		</div>
 		<?php
@@ -477,6 +478,19 @@ class Lets_Cookies_Admin {
 			.lc-alert-warning{border-color:#dba617;background:#fcf9e8}
 			.lc-alert-ok{border-color:#00a32a;background:#edfaef}
 		</style>
+		<script>
+		document.addEventListener('DOMContentLoaded', function () {
+			var form = document.querySelector('.wrap form[action="options.php"]');
+			if (!form) { return; }
+			var dirty = false;
+			form.addEventListener('input', function () { dirty = true; });
+			form.addEventListener('change', function () { dirty = true; });
+			form.addEventListener('submit', function () { dirty = false; });
+			window.addEventListener('beforeunload', function (e) {
+				if (dirty) { e.preventDefault(); e.returnValue = ''; }
+			});
+		});
+		</script>
 		<?php
 	}
 
@@ -628,9 +642,14 @@ class Lets_Cookies_Admin {
 		</tr>
 		<tr>
 			<th scope="row" colspan="2"><h2 style="margin:24px 0 0">Outros serviços</h2>
-			<p class="description" style="font-weight:normal">Para ferramentas que não estão na aba Integrações, ou para listar cookies de algo que outro plugin carrega. Para apagar um serviço, deixe o nome em branco e salve. Depois de salvar, aparecem mais duas linhas em branco.</p></th>
+			<p class="description" style="font-weight:normal">Para ferramentas que não estão na aba Integrações, ou para listar cookies de algo que outro plugin carrega. Depois de salvar, aparecem mais duas linhas em branco.</p>
+			<p class="description" style="font-weight:normal"><strong>Atenção:</strong> quem recusar uma categoria tem os cookies listados nela apagados. Cookies de login, carrinho, idioma ou segurança vão sempre em "Estritamente necessários".</p></th>
 		</tr>
 		<?php
+		$warnings = array();
+		foreach ( Lets_Cookies_Health::service_warnings( $s ) as $w ) {
+			$warnings[ $w[2] ][] = $w;
+		}
 		foreach ( $rows as $i => $row ) :
 			$row     = wp_parse_args( $row, array( 'name' => '', 'category' => 'analytics', 'provider' => '', 'cookies' => array(), 'src' => '', 'code' => '' ) );
 			$cookies = array();
@@ -647,6 +666,9 @@ class Lets_Cookies_Admin {
 		<tr>
 			<th scope="row"><label for="<?php echo esc_attr( $id ); ?>-name"><?php echo '' === $row['name'] ? 'Novo serviço' : esc_html( $row['name'] ); ?></label></th>
 			<td>
+				<?php foreach ( isset( $warnings[ $i ] ) ? $warnings[ $i ] : array() as $w ) : ?>
+					<p class="lc-alert lc-alert-<?php echo esc_attr( $w[0] ); ?>" style="margin:0 0 8px"><?php echo esc_html( $w[1] ); ?></p>
+				<?php endforeach; ?>
 				<p><input id="<?php echo esc_attr( $id ); ?>-name" type="text" class="regular-text" name="<?php echo esc_attr( $name . '[name]' ); ?>" value="<?php echo esc_attr( $row['name'] ); ?>" placeholder="Nome do serviço (ex.: Hotjar)">
 				<select name="<?php echo esc_attr( $name . '[category]' ); ?>" aria-label="Categoria">
 					<?php foreach ( array_merge( array( 'necessary' ), Lets_Cookies_Settings::CATEGORIES ) as $cat ) : ?>
@@ -663,6 +685,9 @@ class Lets_Cookies_Admin {
 				<span class="description">Só roda depois do consentimento da categoria. Em Necessários, o script é ignorado: o serviço só aparece na lista.</span></p>
 				<?php elseif ( '' !== $script ) : ?>
 				<p class="description">Este serviço tem um script, que só um administrador pode ver ou alterar.</p>
+				<?php endif; ?>
+				<?php if ( '' !== $row['name'] ) : ?>
+				<p><label><input type="checkbox" name="<?php echo esc_attr( $name . '[remove]' ); ?>" value="1"> Remover este serviço ao salvar</label></p>
 				<?php endif; ?>
 			</td>
 		</tr>
@@ -735,14 +760,14 @@ class Lets_Cookies_Admin {
 		</form>
 		<h2><?php echo '' !== $search ? esc_html( sprintf( 'Registros do código %s (%d)', $search, count( (array) $rows ) ) ) : 'Últimos 50 registros'; ?></h2>
 		<table class="widefat striped">
-			<thead><tr><th>Data (UTC)</th><th>ID do visitante</th><th>Ação</th><th>Origem</th><th>Funcionais</th><th>Analíticos</th><th>Conteúdo incorporado</th><th>Marketing</th><th>Versão</th><th>Aviso</th></tr></thead>
+			<thead><tr><th>Data e hora (fuso do site)</th><th>ID do visitante</th><th>Ação</th><th>Origem</th><th>Funcionais</th><th>Analíticos</th><th>Conteúdo incorporado</th><th>Marketing</th><th>Versão</th><th>Aviso</th></tr></thead>
 			<tbody>
 			<?php if ( ! $rows ) : ?>
 				<tr><td colspan="10">Nenhum registro ainda.</td></tr>
 			<?php endif; ?>
 			<?php foreach ( $rows as $r ) : ?>
 				<tr>
-					<td><?php echo esc_html( $r['created_at'] ); ?></td>
+					<td><?php echo esc_html( get_date_from_gmt( $r['created_at'], 'd/m/Y H:i:s' ) ); ?></td>
 					<td><code><?php echo esc_html( $r['consent_id'] ); ?></code></td>
 					<td><?php echo esc_html( isset( $acts[ $r['action'] ] ) ? $acts[ $r['action'] ] : $r['action'] ); ?><?php echo $r['provider'] ? ' (' . esc_html( $r['provider'] ) . ')' : ''; ?></td>
 					<td><?php echo esc_html( isset( $srcs[ $r['source'] ] ) ? $srcs[ $r['source'] ] : $r['source'] ); ?></td>

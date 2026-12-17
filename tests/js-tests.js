@@ -29,7 +29,7 @@ function page(cookie, opts = {}) {
   const vc = new VirtualConsole();
   let holder = {};
   vc.on('jsdomError', e => { if (/navigation/.test(e.message)) holder.w.__reloaded = true; });
-  const dom = new JSDOM(html, { url: 'https://site.test/contato/?x=1', runScripts: 'dangerously', virtualConsole: vc });
+  const dom = new JSDOM(html, { url: opts.url || 'https://site.test/contato/?x=1', runScripts: 'dangerously', virtualConsole: vc });
   const w = dom.window; holder.w = w;
   w.__posts = [];
   w.fetch = (url, o) => { w.__posts.push({ url, body: JSON.parse(o.body), credentials: o.credentials }); return opts.fail ? Promise.reject(new Error('offline')) : Promise.resolve({ ok: true, status: 201 }); };
@@ -200,6 +200,16 @@ await new Promise(r => setTimeout(r, 400));
   click(w14, q(w14, '.lets-ck-banner button[data-lets-action="reject"]'));
   const p14 = w14.__posts[w14.__posts.length - 1];
   ok(p14.body.action === 'reject_all' && p14.body.source === 'banner', 'primeira escolha geral registrada como do aviso');
+
+  console.log('Pré-visualização pelo painel (0.9.4)');
+  const saved = 'lets_cookies_consent=' + encodeURIComponent(JSON.stringify({ v: 2, id: 'a', c: { analytics: true, embedded: true, marketing: true, functional: false }, p: [], g: 1, t: Date.now(), l: 1 }));
+  let wp = await page(saved, { url: 'https://site.test/?lets-cookies-preview=1' });
+  ok(q(wp, '.lets-ck-banner') && !q(wp, '.lets-ck-banner').hidden, 'pré-visualização mostra o aviso mesmo para quem já escolheu');
+  ok(!wp.__gaRan && q(wp, '.lets-ck-preview'), 'nada roda antes da escolha e o selo de pré-visualização aparece');
+  const before = wp.document.cookie;
+  click(wp, q(wp, '.lets-ck-banner button[data-lets-action="reject"]'));
+  ok(wp.__posts.length === 0, 'pré-visualização não cria registro');
+  ok(wp.document.cookie.includes('"analytics":true') || wp.document.cookie === before, 'pré-visualização não troca a escolha guardada');
 
   console.log('Link do menu');
   let w11 = await page('lets_cookies_consent=' + encodeURIComponent(JSON.stringify({ v: 2, id: 'a', c: { analytics: false, embedded: false }, t: Date.now(), l: 1 })), { extra: '<ul><li class="menu-item lets-cookies-open"><a id="mi" href="https://site.test/en/#lets-cookies">Cookie preferences</a></li></ul>' });

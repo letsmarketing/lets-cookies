@@ -56,7 +56,16 @@
 		}
 	}
 
+	/*
+	 * Pré-visualização (link "Ver como visitante" do painel): mostra o aviso como
+	 * para quem nunca escolheu, sem gravar a escolha nem criar registro.
+	 */
+	var PREVIEW = /[?&]lets-cookies-preview=1(&|$)/.test(window.location.search);
+
 	function writeState(s) {
+		if (PREVIEW) {
+			return;
+		}
 		var value = encodeURIComponent(JSON.stringify(s));
 		var secure = window.location.protocol === 'https:' ? '; Secure' : '';
 		document.cookie = cfg.cookieName + '=' + value + '; Max-Age=' + (cfg.cookieDays * 86400) + '; Path=/; SameSite=Lax' + secure;
@@ -232,7 +241,7 @@
 	 * próxima página, para nenhuma escolha ficar sem registro por falha de rede.
 	 */
 	function log(action, source, provider) {
-		if (!cfg.restUrl || !window.fetch) {
+		if (PREVIEW || !cfg.restUrl || !window.fetch) {
 			return;
 		}
 		var choices = {};
@@ -641,7 +650,19 @@
 
 	/* ---------- Início ---------- */
 
+	function showPreviewBadge() {
+		var b = el('div', { className: 'lets-ck-preview', role: 'status' }, 'Pré-visualização do Lets Cookies: as escolhas não são gravadas nem registradas.');
+		b.style.cssText = 'position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:2147483647;background:#1d2327;color:#fff;font:13px/1.4 sans-serif;padding:6px 12px;border-radius:0 0 6px 6px';
+		document.body.appendChild(b);
+	}
+
 	function start() {
+		if (PREVIEW) {
+			state = null;
+			showPreviewBadge();
+			showBanner();
+			return;
+		}
 		state = readState();
 		// A ferramenta que ainda rodava na página anterior pode ter regravado o cookie: limpa mais uma vez.
 		if (state && state.k) {
