@@ -303,6 +303,16 @@ html.lets-ck-open { overflow: hidden; }
 	border: 0;
 }
 
+/* Temas com FitVids ou similar põem o iframe em outra caixa 16:9: ela ocupa a nossa, sem somar altura. */
+.lets-ck-embed.is-loaded > div:not(.lets-ck-embed__box) {
+	position: absolute !important;
+	inset: 0;
+	width: 100% !important;
+	height: 100% !important;
+	padding: 0 !important;
+	margin: 0 !important;
+}
+
 .lets-ck-embed__box {
 	position: absolute;
 	inset: 0;
