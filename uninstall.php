@@ -20,6 +20,7 @@ wp_clear_scheduled_hook( 'lets_cookies_rate_cleanup' );
 // Lista do que o site carrega: não é prova de nada, sai sempre.
 delete_option( 'lets_cookies_detected' );
 delete_option( 'lets_cookies_last_scan' );
+delete_option( 'lets_cookies_texts_rev' );
 
 if ( defined( 'LETS_COOKIES_DELETE_DATA' ) && LETS_COOKIES_DELETE_DATA ) {
 	global $wpdb;

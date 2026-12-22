@@ -61,6 +61,10 @@ class Lets_Cookies_Consent_Log {
 				Lets_Cookies_Settings::migrate_texts();
 			}
 		}
+		if ( (int) get_option( 'lets_cookies_texts_rev' ) < Lets_Cookies_Settings::TEXTS_REV ) {
+			Lets_Cookies_Settings::migrate_texts();
+			update_option( 'lets_cookies_texts_rev', Lets_Cookies_Settings::TEXTS_REV );
+		}
 		if ( ! wp_next_scheduled( self::CRON_HOOK ) ) {
 			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', self::CRON_HOOK );
 		}
