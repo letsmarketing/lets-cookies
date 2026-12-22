@@ -32,7 +32,7 @@ class Lets_Cookies_Catalog {
 				'name'     => 'Google reCAPTCHA',
 				'category' => 'necessary',
 				'cookies'  => array(
-					array( '_GRECAPTCHA', 'Google', 'Diferencia pessoas de robôs para proteger os formulários contra spam e fraude.', '6 meses', true, 'Tells people apart from bots to protect forms against spam and fraud.' ),
+					array( '_GRECAPTCHA', 'Google', 'Diferencia pessoas de robôs para proteger os formulários contra spam e fraude.', '6 meses', true, 'Distinguishes humans from bots to protect forms from spam and fraud.' ),
 				),
 			),
 			'ga4'          => array(

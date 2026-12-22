@@ -101,6 +101,11 @@ $GLOBALS['opts']['lets_cookies_settings'] = array('texts'=>array($k=>$old[$k],'t
 Lets_Cookies_Settings::migrate_texts();
 $mt = Lets_Cookies_Settings::get();
 ok($mt['texts'][$k]!==$old[$k] && $mt['texts']['title']==='Título próprio', 'texto padrão antigo trocado pelo novo; texto personalizado mantido');
+$oldEn = Lets_Cookies_Settings::OLD_DEFAULTS_EN['message'][1];
+$GLOBALS['opts']['lets_cookies_settings'] = array('texts_en'=>array('message'=>$oldEn,'reject_all'=>'Reject non-essential','title'=>'My title'));
+Lets_Cookies_Settings::migrate_texts();
+$mt = Lets_Cookies_Settings::get();
+ok($mt['texts_en']['message']!==$oldEn && strpos($mt['texts_en']['message'],'running smoothly')!==false && $mt['texts_en']['reject_all']==='Reject non-essential cookies' && $mt['texts_en']['title']==='My title', 'textos em inglês da 0.9 trocados pelos revisados (0.9.8); título próprio mantido');
 $GLOBALS['opts']['lets_cookies_settings'] = array('enabled_categories'=>array('analytics','embedded'),'policy_version'=>2);
 $GLOBALS['opts']['lets_cookies_notices'] = array('a1b2c3d4e5f6'=>array('created'=>time(),'last_seen'=>time(),'notice'=>array()));
 
@@ -154,7 +159,7 @@ $u=Lets_Cookies_Settings::ui_strings();
 ok($u['close']==='Close' && $u['col_duration']==='Duration', 'textos fixos do painel em inglês');
 foreach(array('6 meses'=>'6 months','1 ano'=>'1 year','2 anos'=>'2 years','1 dia'=>'1 day','24 horas'=>'24 hours','1 mês'=>'1 month','Sessão'=>'Session','3 meses'=>'3 months') as $pt=>$en){ ok(Lets_Cookies_Settings::translate_duration($pt)===$en, "prazo \"$pt\" vira \"$en\""); }
 $c=Lets_Cookies_Settings::translate_cookie(array('name'=>'_ga_DYY4V2FX18','provider'=>'Google','purpose'=>'Mantém o estado da sessão.','duration'=>'2 anos'));
-ok($c['purpose']==='Keeps the session state.' && $c['duration']==='2 years', 'cookie _ga_<ID> traduzido');
+ok($c['purpose']==='Maintains session state.' && $c['duration']==='2 years', 'cookie _ga_<ID> traduzido');
 $c2=Lets_Cookies_Settings::translate_cookie(array('name'=>'lets_cookies_consent','provider'=>'Este site','purpose'=>'x','duration'=>'6 meses'));
 ok($c2['provider']==='This site', 'provedor "Este site" vira "This site"');
 $c3=Lets_Cookies_Settings::translate_cookie(array('name'=>'cookie_novo','provider'=>'X','purpose'=>'Finalidade em português.','duration'=>'1 ano'));
@@ -162,7 +167,7 @@ ok($c3['purpose']==='Finalidade em português.', 'cookie sem tradução mantém 
 ok(Lets_Cookies_Settings::localize_url('https://site.test/politica/')==='https://site.test/en/politica/', 'link da política vai para /en/');
 ok(Lets_Cookies_Settings::localize_url('mailto:dpo@site.test')==='mailto:dpo@site.test', 'e-mail não muda');
 $emb=Lets_Cookies_Blocker::filter_content('<iframe src="https://www.youtube.com/embed/abc123XYZ"></iframe>');
-ok(strpos($emb,'Load this content')!==false && strpos($emb,'Carregar este conteúdo')===false, 'aviso dos vídeos em inglês');
+ok(strpos($emb,'Allow content from this provider')!==false && strpos($emb,'Autorizar conteúdos deste provedor')===false, 'aviso dos vídeos em inglês');
 $san3=Lets_Cookies_Settings::sanitize(array('texts_en'=>array('title'=>'Privacy at BVZ','accept_all'=>'  ')));
 ok($san3['texts_en']['title']==='Privacy at BVZ' && $san3['texts_en']['accept_all']==='Accept all', 'textos em inglês salvos; vazio volta ao padrão');
 $GLOBALS['lc_lang']='pt';
@@ -342,8 +347,8 @@ ok(strpos($pol,'<script')===false && strpos($pol,'nao-e-email')===false, 'nada d
 $GLOBALS['lc_lang']='en';
 $en = Lets_Cookies_Policy::render(array('titulo'=>'h3'));
 ok(strpos($en,'<h3>1. Who we are</h3>')!==false && strpos($en,'Your rights')!==false && strpos($en,'Google (United States)')!==false, 'versão em inglês, com nível de título ajustável');
-ok(strpos($en,'Last updated: December 1, 2026 (version 3).')!==false && strpos($en,'Résumés: up to 6 months')!==false, 'data e prazos em inglês');
-ok(strpos($en,'Legitimate interest (art. 7, IX, and art. 10)')!==false && strpos($en,'Code generated from the IP address')!==false, 'textos novos também em inglês');
+ok(strpos($en,'Last updated: December 1, 2026 (version 3).')!==false && strpos($en,'Resumes: up to 6 months')!==false, 'data e prazos em inglês');
+ok(strpos($en,'Legitimate interest (Articles 7(IX) and 10)')!==false && strpos($en,'Code generated from your IP address')!==false, 'textos novos também em inglês');
 ok(strpos($en,'Formulário')===false && strpos($en,'Seus direitos')===false, 'nenhum trecho em português na versão em inglês');
 $GLOBALS['lc_lang']='pt';
 

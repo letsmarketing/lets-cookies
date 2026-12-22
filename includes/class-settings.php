@@ -16,7 +16,10 @@ class Lets_Cookies_Settings {
 	/** Categorias que dependem de consentimento (Necessários é sempre ativa). */
 	const CATEGORIES = array( 'functional', 'analytics', 'embedded', 'marketing' );
 
-	/** Textos-padrão anteriores à 0.9.0: quem nunca os editou recebe os novos. */
+	/** Revisão dos textos-padrão: subir quando um texto-padrão mudar, para trocar os antigos nos sites. */
+	const TEXTS_REV = 2;
+
+	/** Textos-padrão antigos: quem nunca os editou recebe os novos. */
 	const OLD_DEFAULTS_PT = array(
 		'message'     => 'Usamos cookies necessários para o funcionamento do site. Com o seu consentimento, também usamos cookies para entender como o site é utilizado e para exibir conteúdos de terceiros, como vídeos. Você pode aceitar todos, recusar os não necessários ou escolher por categoria.',
 		'prefs_intro' => 'Escolha quais categorias de cookies você autoriza. Os cookies necessários ficam sempre ativos, pois sem eles o site não funciona. Você pode mudar sua escolha a qualquer momento pelo link "Preferências de cookies".',
@@ -27,16 +30,43 @@ class Lets_Cookies_Settings {
 	);
 
 	const OLD_DEFAULTS_EN = array(
-		'message'       => 'We use cookies that are necessary for the site to work. With your consent, we also use cookies to understand how the site is used and to show third-party content, such as videos. You can accept all, reject non-essential cookies or choose by category.',
-		'prefs_intro'   => 'Choose which cookie categories you allow. Necessary cookies are always active, because the site does not work without them. You can change your choice at any time through the "Cookie preferences" link.',
-		'browser_info'  => 'You can also block or delete cookies in your browser settings. This may affect how the site works, and some third-party features may not be blockable this way.',
-		'cat_necessary' => 'Essential for the site to work and stay secure. They allow navigation between pages and store your own cookie choice. They do not require consent.',
-		'cat_analytics' => 'Help us understand how visitors use the site, such as the most visited pages and navigation issues, so we can improve the content. They require your consent.',
-		'cat_embedded'  => 'Set by third-party content shown on the pages, such as videos, maps and podcasts, only when you load it. They require your consent.',
+		'message' => array(
+			'We use cookies that are necessary for the site to work. With your consent, we also use cookies to understand how the site is used and to show third-party content, such as videos. You can accept all, reject non-essential cookies or choose by category.',
+			'We use cookies and similar technologies to keep this site working properly and securely. With your consent, we may also use them to analyse browsing, personalise features, provide third-party content and carry out marketing and advertising activities. You can accept all, reject non-essential ones or choose by category.',
+		),
+		'prefs_intro' => array(
+			'Choose which cookie categories you allow. Necessary cookies are always active, because the site does not work without them. You can change your choice at any time through the "Cookie preferences" link.',
+			'Choose the purposes for which you allow the use of cookies and similar technologies. Strictly necessary cookies remain active because they are essential. You can change or withdraw your permissions at any time, free of charge, through the "Cookie preferences" link.',
+		),
+		'browser_info' => array(
+			'You can also block or delete cookies in your browser settings. This may affect how the site works, and some third-party features may not be blockable this way.',
+			'You can also block or delete cookies in your browser settings. This may affect how the site works. Some tracking technologies may not be fully controlled through browser settings. To manage the permissions given on this site, also use the "Cookie preferences" option.',
+		),
+		'cat_necessary' => array(
+			'Essential for the site to work and stay secure. They allow navigation between pages and store your own cookie choice. They do not require consent.',
+			'Used to make the site work properly and securely, including essential features, security mechanisms and the storage of your privacy preferences. They remain active regardless of consent, subject to the legal bases applicable to the processing of personal data.',
+		),
+		'cat_analytics' => array(
+			'Help us understand how visitors use the site, such as the most visited pages and navigation issues, so we can improve the content. They require your consent.',
+			'Help us understand how visitors use the site, identify the most visited pages and assess performance and any browsing difficulties, helping to improve content and features. Their use on this site depends on your consent.',
+		),
+		'cat_embedded' => array(
+			'Set by third-party content shown on the pages, such as videos, maps and podcasts, only when you load it. They require your consent.',
+			'May be used by external providers that deliver videos, maps, podcasts and other content integrated into the site. These providers may process information about your device and your browsing. Loading this content, when it involves processing that requires consent, depends on your permission.',
+		),
+		'reject_all' => array(
+			'Reject non-essential',
+		),
+		'cat_functional' => array(
+			'Allow us to personalise site features and store preferences related to your browsing experience, such as language and other optional settings. When they are not strictly necessary, their use depends on your consent.',
+		),
+		'cat_marketing' => array(
+			'Used by social networks and advertising platforms to measure campaigns and show relevant ads. They require your consent.',
+		),
 	);
 
 	/**
-	 * Troca os textos-padrão antigos pelos novos (0.9.0), sem tocar nos que
+	 * Troca os textos-padrão antigos pelos novos, sem tocar nos que
 	 * o cliente editou.
 	 *
 	 * @return bool Se algo mudou.
@@ -51,8 +81,8 @@ class Lets_Cookies_Settings {
 			if ( empty( $saved[ $group ] ) || ! is_array( $saved[ $group ] ) ) {
 				continue;
 			}
-			foreach ( $old as $key => $text ) {
-				if ( isset( $saved[ $group ][ $key ] ) && trim( $saved[ $group ][ $key ] ) === $text ) {
+			foreach ( $old as $key => $texts ) {
+				if ( isset( $saved[ $group ][ $key ] ) && in_array( trim( $saved[ $group ][ $key ] ), (array) $texts, true ) ) {
 					unset( $saved[ $group ][ $key ] );
 					$changed = true;
 				}
@@ -162,23 +192,23 @@ class Lets_Cookies_Settings {
 	public static function default_texts_en() {
 		return array(
 			'title'          => 'Your privacy',
-			'message'        => 'We use cookies and similar technologies to keep this site working properly and securely. With your consent, we may also use them to analyse browsing, personalise features, provide third-party content and carry out marketing and advertising activities. You can accept all, reject non-essential ones or choose by category.',
+			'message'        => 'We use cookies and similar technologies to keep this site running smoothly and securely. With your consent, we may also use them to analyze how you use the site, personalize features, display third-party content and support marketing and advertising. You can accept all cookies, reject non-essential cookies or choose by category.',
 			'policy_link'    => 'Cookie Policy',
 			'rights_link'    => 'Exercise your rights',
 			'accept_all'     => 'Accept all',
-			'reject_all'     => 'Reject non-essential',
+			'reject_all'     => 'Reject non-essential cookies',
 			'customize'      => 'Customize',
 			'save'           => 'Save preferences',
 			'prefs_title'    => 'Cookie preferences',
-			'prefs_intro'    => 'Choose the purposes for which you allow the use of cookies and similar technologies. Strictly necessary cookies remain active because they are essential. You can change or withdraw your permissions at any time, free of charge, through the "Cookie preferences" link.',
+			'prefs_intro'    => 'Choose how we may use cookies and similar technologies. Strictly necessary cookies are always active. You can change your preferences or withdraw your consent at any time, free of charge, through the "Cookie preferences" link.',
 			'always_active'  => 'Always active',
-			'browser_info'   => 'You can also block or delete cookies in your browser settings. This may affect how the site works. Some tracking technologies may not be fully controlled through browser settings. To manage the permissions given on this site, also use the "Cookie preferences" option.',
+			'browser_info'   => 'You can also block or delete cookies in your browser settings. This may affect how the site works. Your browser settings may not fully control all tracking technologies. To manage your choices on this site, select "Cookie preferences".',
 			'floating_label' => 'Cookie preferences',
-			'cat_necessary'  => 'Used to make the site work properly and securely, including essential features, security mechanisms and the storage of your privacy preferences. They remain active regardless of consent, subject to the legal bases applicable to the processing of personal data.',
-			'cat_functional' => 'Allow us to personalise site features and store preferences related to your browsing experience, such as language and other optional settings. When they are not strictly necessary, their use depends on your consent.',
-			'cat_analytics'  => 'Help us understand how visitors use the site, identify the most visited pages and assess performance and any browsing difficulties, helping to improve content and features. Their use on this site depends on your consent.',
-			'cat_embedded'   => 'May be used by external providers that deliver videos, maps, podcasts and other content integrated into the site. These providers may process information about your device and your browsing. Loading this content, when it involves processing that requires consent, depends on your permission.',
-			'cat_marketing'  => 'Used by social networks and advertising platforms to measure campaigns and show relevant ads. They require your consent.',
+			'cat_necessary'  => 'These cookies help the site run securely, enable essential features and security mechanisms, and save your privacy preferences. They stay active without your consent when we have another legal basis for processing your personal data.',
+			'cat_functional' => 'These cookies let us personalize site features and remember your preferences, such as your language and other optional settings. We ask for your consent before using any that are not strictly necessary.',
+			'cat_analytics'  => 'These cookies help us understand how visitors use the site, see which pages they visit most often, measure site performance, and identify navigation problems. We use this information to improve content and features. These cookies require your consent.',
+			'cat_embedded'   => 'Third-party providers may use these cookies to display videos, maps, podcasts and other content on this site. They may process information about your device and browsing activity. If that processing requires your consent, we ask for it before loading the content.',
+			'cat_marketing'  => 'Social media and advertising platforms use these cookies to measure campaign performance and show you relevant ads. We use these cookies only with your consent.',
 		);
 	}
 
@@ -224,7 +254,7 @@ class Lets_Cookies_Settings {
 		if ( 'en' === $lang ) {
 			return array(
 				'necessary'  => 'Strictly necessary',
-				'functional' => 'Functional or preference',
+				'functional' => 'Functional and preference cookies',
 				'analytics'  => 'Analytics',
 				'embedded'   => 'Embedded content',
 				'marketing'  => 'Marketing and advertising',
@@ -255,16 +285,16 @@ class Lets_Cookies_Settings {
 				'col_provider' => 'Provider',
 				'col_purpose'  => 'Purpose',
 				'col_duration' => 'Duration',
-				'embed_notice' => 'This content is provided by %s. If you allow it to load, information about your device and your browsing may be processed by the provider, including outside Brazil, through cookies and similar technologies.',
-				'embed_load'   => 'Load this content',
-				'embed_note'   => 'Allows only this provider. To allow all embedded content, use the cookie preferences.',
-				'embed_allowed'=> 'Allowed individually: %s.',
+				'embed_notice' => 'This content is provided by %s. If you allow content from this provider, it may use cookies and similar technologies to process information about your device and browsing activity, including outside Brazil.',
+				'embed_load'   => 'Allow content from this provider',
+				'embed_note'   => 'This allows content only from this provider. To allow all embedded content, select "Cookie preferences".',
+				'embed_allowed'=> 'Providers you’ve approved: %s.',
 				'tools'        => 'Tools: %s.',
-				'embed_clear'  => 'Remove individual permissions',
+				'embed_clear'  => 'Withdraw consent for individual providers',
 				'embed_open'   => 'Open on %s',
 				'embed_title'  => 'Content from %s',
-				'your_code'    => 'Code of your choice: %s. Quote it if you ask for proof of your choices or to exercise your rights.',
-				'choice_date'  => 'Last choice: %s.',
+				'your_code'    => 'Your cookie preference ID: %s. Provide this ID when requesting a record of your choices or exercising your privacy rights.',
+				'choice_date'  => 'Preferences last updated: %s.',
 			);
 		}
 		return array(
@@ -275,7 +305,7 @@ class Lets_Cookies_Settings {
 			'col_purpose'  => 'Finalidade',
 			'col_duration' => 'Prazo',
 			'embed_notice' => 'Este conteúdo é fornecido por %s. Ao autorizar seu carregamento, informações relacionadas ao seu dispositivo e à sua navegação poderão ser tratadas pelo provedor, inclusive no exterior, mediante a utilização de cookies e tecnologias semelhantes.',
-			'embed_load'   => 'Carregar este conteúdo',
+			'embed_load'   => 'Autorizar conteúdos deste provedor',
 			'embed_note'   => 'Libera só este provedor. Para autorizar todos os conteúdos incorporados, use as preferências de cookies.',
 			'embed_allowed'=> 'Autorizados individualmente: %s.',
 			'tools'        => 'Ferramentas: %s.',
@@ -297,34 +327,35 @@ class Lets_Cookies_Settings {
 		$purposes = apply_filters(
 			'lets_cookies_purposes_en',
 			array(
-				'lets_cookies_consent'     => 'Stores your cookie choice so the notice does not reappear on every page.',
-				'_ga'                      => 'Distinguishes visitors to measure the audience.',
-				'_ga_*'                    => 'Keeps the session state.',
-				'_gid'                     => 'Distinguishes visitors to measure daily audience.',
+				'lets_cookies_consent'     => 'Saves your cookie preferences so the banner doesn’t appear on every page.',
+				'_GRECAPTCHA'              => 'Distinguishes humans from bots to protect forms from spam and fraud.',
+				'_ga'                      => 'Distinguishes between visitors to measure site traffic.',
+				'_ga_*'                    => 'Maintains session state.',
+				'_gid'                     => 'Distinguishes between visitors to measure daily site traffic.',
 				'_gcl_au'                  => 'Measures Google Ads conversions.',
 				'_hjSessionUser_*'         => 'Identifies the visitor across visits to measure site usage.',
-				'_hjSession_*'             => 'Links the pages viewed in the same session.',
-				'_ttp'                     => 'Measures campaigns and enables ads on TikTok.',
-				'_uetsid'                  => 'Measures Microsoft ad conversions in the session.',
-				'_uetvid'                  => 'Identifies the visitor to measure Microsoft ad conversions.',
+				'_hjSession_*'             => 'Groups page views into a single session.',
+				'_ttp'                     => 'Measures campaign performance and helps deliver ads on TikTok.',
+				'_uetsid'                  => 'Measures conversions from Microsoft ads during the session.',
+				'_uetvid'                  => 'Identifies visitors to measure conversions from Microsoft ads.',
 				'IDE'                      => 'Shows Google ads to people who visited the site and measures the results.',
 				'_clck'                    => 'Stores the Clarity identifier and preferences for this site.',
-				'_clsk'                    => 'Links the pages viewed in the same session.',
+				'_clsk'                    => 'Groups page views into a single session.',
 				'CLID'                     => 'Identifies the first visit to sites using Clarity.',
 				'MUID'                     => 'Identifies the browser across Microsoft services.',
 				'__trf.src'                => 'Records the source of the visit for marketing automation.',
 				'rdtrk'                    => 'Links visits to a contact in the marketing database.',
-				'_fbp'                     => 'Measures campaigns and enables ads on Facebook and Instagram.',
-				'li_sugr'                  => 'Identifies the browser to measure campaigns.',
+				'_fbp'                     => 'Measures campaign performance and helps deliver ads on Facebook and Instagram.',
+				'li_sugr'                  => 'Identifies the browser to measure campaign performance.',
 				'bcookie'                  => 'Identifies the browser across LinkedIn services.',
 				'YSC'                      => 'Records views of embedded videos.',
-				'VISITOR_INFO1_LIVE'       => 'Stores player preferences and measures the connection.',
-				'VISITOR_PRIVACY_METADATA' => 'Stores the visitor privacy state on YouTube.',
+				'VISITOR_INFO1_LIVE'       => 'Stores video player preferences and measures connection speed.',
+				'VISITOR_PRIVACY_METADATA' => 'Stores the visitor’s YouTube privacy settings.',
 				'vuid'                     => 'Records views of embedded videos.',
 				'sp_t'                     => 'Anonymous player identifier.',
-				'sp_landing'               => 'Records the entry page in the player.',
-				'sc_anonymous_id'          => 'Anonymous identifier of the audio player.',
-				'NID'                      => 'Stores preferences and information for Google services such as Maps.',
+				'sp_landing'               => 'Records the landing page for the Spotify player.',
+				'sc_anonymous_id'          => 'Anonymous audio player identifier.',
+				'NID'                      => 'Stores preferences and information about the embedded map.',
 			)
 		);
 		$name = (string) $cookie['name'];
